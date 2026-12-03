@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title><!--INKSHOAL:TITLE--></title>
+<style>
+:root {
+  --bg: #17151c;
+  --ink: #ece6f5;
+  --hl: #b49cff;
+  --bg-rgb: 23, 21, 28;
+  --ink-rgb: 236, 230, 245;
+  --hl-rgb: 180, 156, 255;
+  color-scheme: dark light;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --bg: #ece8df;
+    --ink: #1d1a24;
+    --hl: #6b45d6;
+    --bg-rgb: 236, 232, 223;
+    --ink-rgb: 29, 26, 36;
+    --hl-rgb: 107, 69, 214;
+  }
+}
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
+}
+html.ready, html.ready body {
+  transition: background-color 300ms ease, color 300ms ease;
+}
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#hud {
+  position: fixed;
+  inset-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 280ms ease, transform 280ms ease;
+  pointer-events: none;
+  z-index: 10;
+}
+#hud.visible,
+#hud:focus-within {
+  opacity: 1;
+  transform: translateY(0);
+}
+#hud .wordmark {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: rgba(var(--ink-rgb), 0.38);
+  user-select: none;
+  white-space: nowrap;
+  transition: color 300ms ease;
+}
+#hud .controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background-color: rgba(var(--bg-rgb), 0.78);
+  border: 1px solid rgba(var(--ink-rgb), 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+  transition: background-color 300ms ease, border-color 300ms ease;
+}
+#hud.visible .controls,
+#hud:focus-within .controls {
+  pointer-events: auto;
+}
+#hud button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(var(--ink-rgb), 0.72);
+  cursor: pointer;
+  transition: color 180ms ease, background-color 180ms ease;
+}
+#hud button:hover {
+  color: var(--ink);
+  background-color: rgba(var(--ink-rgb), 0.08);
+}
+#hud button:active {
+  color: var(--hl);
+  background-color: rgba(var(--hl-rgb), 0.14);
+}
+#hud button:focus-visible {
+  outline: 2px solid var(--hl);
+  outline-offset: 2px;
+  color: var(--ink);
+}
+#hud svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#btn-theme[data-mode="dark"] .icon-moon,
+#btn-theme[data-mode="paper"] .icon-sun {
+  display: none;
+}
+#btn-play[data-state="playing"] .icon-play,
+#btn-play[data-state="paused"] .icon-pause {
+  display: none;
+}
+#error {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ink);
+  background-color: var(--bg);
+}
+#error[hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  #hud button {
+    width: 38px;
+    height: 38px;
+  }
+}
+@media (max-width: 480px) {
+  #hud {
+    inset-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.ready,
+  html.ready body,
+  #hud,
+  #hud .wordmark,
+  #hud .controls,
+  #hud button {
+    transition: none;
+  }
+  #hud {
+    transform: none;
+  }
+}
+</style>
+</head>
+<body>
+<canvas id="stage" role="img" aria-label="inkshoal 点阵生物"></canvas>
+<div id="hud" role="region" aria-label="画面控制">
+  <span class="wordmark" aria-hidden="true">inkshoal 墨群</span>
+  <div class="controls">
+    <button type="button" id="btn-theme" data-mode="dark" aria-label="切换到纸色主题 (T)" title="切换到纸色主题 (T)">
+      <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2.5v2.5M12 19v2.5M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2.5 12H5M19 12h2.5M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/>
+      </svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z"/>
+      </svg>
+    </button>
+    <button type="button" id="btn-play" data-state="playing" aria-label="暂停 (空格)" title="暂停 (空格)" aria-pressed="false">
+      <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 5.5v13M15 5.5v13"/>
+      </svg>
+      <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
+        <polygon points="8,5.5 19,12 8,18.5" fill="currentColor" stroke="none"/>
+      </svg>
+    </button>
+    <button type="button" id="btn-replay" aria-label="重播进场 (R)" title="重播进场 (R)">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 8.8"/>
+        <path d="M4.5 4.5v4.3h4.3"/>
+      </svg>
+    </button>
+  </div>
+</div>
+<div id="error" role="alert" hidden></div>
+<!--INKSHOAL:RECIPE-->
+<!--INKSHOAL:SCRIPT-->
+</body>
+</html>

@@ -1,0 +1,396 @@
+import {
+  createScene,
+  dots,
+  parseRecipe,
+  sample,
+  stillTime,
+  type Recipe,
+  type Scene,
+  type SceneTheme,
+} from '../core/index';
+import { computeLayout, drawDots, hexToRgb, type Layout } from './render';
+
+const TRANSITION_MS = 300;
+const HUD_HIDE_MS = 2500;
+const MAX_DT = 0.1;
+
+function easeInOut(p: number): number {
+  return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+}
+
+function readRecipe(): Recipe {
+  const el = document.getElementById('inkshoal-recipe');
+  if (!el) throw new Error('Missing #inkshoal-recipe script element');
+  return parseRecipe(el.textContent ?? '');
+}
+
+function showFatalError(message: string): void {
+  const box = document.getElementById('error');
+  if (!box) return;
+  box.textContent = message;
+  box.hidden = false;
+}
+
+function main(): void {
+  let recipe: Recipe;
+  try {
+    recipe = readRecipe();
+  } catch (err) {
+    showFatalError(err instanceof Error ? err.message : 'Unable to parse inkshoal recipe.');
+    return;
+  }
+
+  const canvas = document.getElementById('stage') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) return;
+
+  const hud = document.getElementById('hud');
+  const btnTheme = document.getElementById('btn-theme') as HTMLButtonElement | null;
+  const btnPlay = document.getElementById('btn-play') as HTMLButtonElement | null;
+  const btnReplay = document.getElementById('btn-replay') as HTMLButtonElement | null;
+
+  canvas.setAttribute(
+    'aria-label',
+    recipe.source.name ? `inkshoal 点阵生物：${recipe.source.name}` : 'inkshoal 点阵生物',
+  );
+
+  const mqLight = window.matchMedia('(prefers-color-scheme: light)');
+  const mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const systemTheme = (): SceneTheme => (mqLight.matches ? 'paper' : 'dark');
+
+  let currentTheme: SceneTheme = systemTheme();
+  let scene: Scene = createScene(recipe, { theme: currentTheme });
+  let reducedMotion = mqReduce.matches;
+  let paused = reducedMotion;
+  let started = false;
+  let tAnim = reducedMotion ? stillTime(recipe) : 0;
+  let rafId = 0;
+  let lastNow = 0;
+
+  let layout: Layout = computeLayout(
+    window.innerWidth,
+    window.innerHeight,
+    window.devicePixelRatio || 1,
+    scene.cols,
+    scene.rows,
+  );
+  canvas.width = layout.width;
+  canvas.height = layout.height;
+
+  // Offscreen snapshot used for smooth 300ms crossfade between themes.
+  let snapshotCanvas: HTMLCanvasElement | null = null;
+  let snapshotCtx: CanvasRenderingContext2D | null = null;
+  let transitionStart = 0;
+  let transitioning = false;
+
+  function applyThemeVars(theme: SceneTheme): void {
+    const palette = recipe.palette[theme];
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.style.setProperty('--bg', palette.bg);
+    root.style.setProperty('--ink', palette.ink);
+    root.style.setProperty('--hl', palette.hl);
+    root.style.setProperty('--bg-rgb', hexToRgb(palette.bg).join(', '));
+    root.style.setProperty('--ink-rgb', hexToRgb(palette.ink).join(', '));
+    root.style.setProperty('--hl-rgb', hexToRgb(palette.hl).join(', '));
+    root.style.colorScheme = theme === 'paper' ? 'light' : 'dark';
+    syncThemeButton();
+  }
+
+  function syncThemeButton(): void {
+    if (!btnTheme) return;
+    const nextLabel = currentTheme === 'dark' ? '切换到纸色主题 (T)' : '切换到深色主题 (T)';
+    btnTheme.setAttribute('aria-label', nextLabel);
+    btnTheme.title = nextLabel;
+    btnTheme.dataset.mode = currentTheme;
+  }
+
+  function syncPlayButton(): void {
+    if (!btnPlay) return;
+    const label = paused ? '播放 (空格)' : '暂停 (空格)';
+    btnPlay.setAttribute('aria-label', label);
+    btnPlay.title = label;
+    btnPlay.setAttribute('aria-pressed', String(paused));
+    btnPlay.dataset.state = paused ? 'paused' : 'playing';
+  }
+
+  function stopLoop(): void {
+    if (rafId !== 0) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    lastNow = 0;
+  }
+
+  function renderAt(t: number, now: number): void {
+    const frame = sample(scene, t);
+    const list = dots(scene, frame);
+    drawDots(ctx!, list, recipe.palette[scene.theme], layout);
+
+    if (transitioning && snapshotCanvas) {
+      const progress = Math.min(1, (now - transitionStart) / TRANSITION_MS);
+      if (progress >= 1) {
+        transitioning = false;
+      } else {
+        ctx!.setTransform(1, 0, 0, 1, 0, 0);
+        ctx!.globalAlpha = 1 - easeInOut(progress);
+        ctx!.drawImage(snapshotCanvas, 0, 0);
+        ctx!.globalAlpha = 1;
+      }
+    }
+  }
+
+  function needsLoop(): boolean {
+    if (document.hidden) return false;
+    return !paused || transitioning;
+  }
+
+  function tick(now: number): void {
+    rafId = 0;
+    if (document.hidden) {
+      lastNow = 0;
+      return;
+    }
+
+    if (!paused) {
+      const dt = lastNow > 0 ? Math.min(MAX_DT, Math.max(0, (now - lastNow) / 1000)) : 0;
+      lastNow = now;
+      tAnim += dt;
+    } else {
+      lastNow = 0;
+    }
+
+    renderAt(tAnim, now);
+
+    if (needsLoop()) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function ensureLoop(): void {
+    if (rafId === 0 && needsLoop()) {
+      lastNow = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function captureSnapshot(): void {
+    if (!snapshotCanvas) {
+      snapshotCanvas = document.createElement('canvas');
+      snapshotCtx = snapshotCanvas.getContext('2d', { alpha: false });
+    }
+    if (!snapshotCtx) return;
+    if (snapshotCanvas.width !== canvas!.width || snapshotCanvas.height !== canvas!.height) {
+      snapshotCanvas.width = canvas!.width;
+      snapshotCanvas.height = canvas!.height;
+    }
+    snapshotCtx.setTransform(1, 0, 0, 1, 0, 0);
+    snapshotCtx.drawImage(canvas!, 0, 0);
+  }
+
+  function setTheme(next: SceneTheme): void {
+    if (next === currentTheme) return;
+    const canAnimateTransition = started && !document.hidden && !reducedMotion;
+    if (canAnimateTransition) {
+      captureSnapshot();
+      transitionStart = performance.now();
+      transitioning = true;
+    } else {
+      transitioning = false;
+    }
+
+    currentTheme = next;
+    scene = createScene(recipe, { theme: currentTheme });
+    applyThemeVars(currentTheme);
+
+    if (canAnimateTransition) {
+      renderAt(tAnim, transitionStart);
+      ensureLoop();
+    } else if (!document.hidden) {
+      renderAt(tAnim, performance.now());
+    }
+  }
+
+  function setPaused(nextPaused: boolean): void {
+    if (paused === nextPaused) return;
+    paused = nextPaused;
+    syncPlayButton();
+    if (paused) {
+      if (!transitioning) stopLoop();
+      renderAt(tAnim, performance.now());
+    } else {
+      started = true;
+      ensureLoop();
+    }
+  }
+
+  function replay(): void {
+    started = true;
+    tAnim = 0;
+    paused = false;
+    syncPlayButton();
+    renderAt(tAnim, performance.now());
+    ensureLoop();
+  }
+
+  function resize(): void {
+    const next = computeLayout(
+      window.innerWidth,
+      window.innerHeight,
+      window.devicePixelRatio || 1,
+      scene.cols,
+      scene.rows,
+    );
+    if (
+      next.width !== layout.width ||
+      next.height !== layout.height ||
+      next.cell !== layout.cell ||
+      next.originX !== layout.originX ||
+      next.originY !== layout.originY
+    ) {
+      layout = next;
+      canvas!.width = layout.width;
+      canvas!.height = layout.height;
+      transitioning = false;
+      if (!document.hidden && (started || reducedMotion)) {
+        renderAt(tAnim, performance.now());
+      }
+    }
+  }
+
+  function startWhenVisible(): void {
+    if (document.hidden) return;
+    if (!started) {
+      started = true;
+      if (reducedMotion) {
+        tAnim = stillTime(recipe);
+        paused = true;
+        syncPlayButton();
+        renderAt(tAnim, performance.now());
+        return;
+      }
+      tAnim = 0;
+      renderAt(tAnim, performance.now());
+      ensureLoop();
+      return;
+    }
+    if (needsLoop()) {
+      ensureLoop();
+    }
+  }
+
+  // HUD auto-reveal & 2.5s fade-out.
+  let hudTimer = 0;
+  function revealHud(): void {
+    if (!hud) return;
+    hud.classList.add('visible');
+    window.clearTimeout(hudTimer);
+    hudTimer = window.setTimeout(() => {
+      hud.classList.remove('visible');
+    }, HUD_HIDE_MS);
+  }
+
+  // Watch DPR changes when dragging across monitors.
+  function watchDpr(): void {
+    const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    mq.addEventListener(
+      'change',
+      () => {
+        resize();
+        watchDpr();
+      },
+      { once: true },
+    );
+  }
+
+  applyThemeVars(currentTheme);
+  syncPlayButton();
+  watchDpr();
+
+  // Enable smooth CSS background transitions after initial theme vars are applied
+  // without touching requestAnimationFrame (so reduced-motion never starts rAF).
+  window.setTimeout(() => {
+    document.documentElement.classList.add('ready');
+  }, 0);
+
+  window.addEventListener('resize', resize);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopLoop();
+    } else {
+      startWhenVisible();
+    }
+  });
+
+  mqLight.addEventListener('change', (e) => {
+    setTheme(e.matches ? 'paper' : 'dark');
+  });
+
+  mqReduce.addEventListener('change', (e) => {
+    reducedMotion = e.matches;
+    if (reducedMotion) {
+      transitioning = false;
+      paused = true;
+      tAnim = stillTime(recipe);
+      stopLoop();
+      syncPlayButton();
+      if (!document.hidden) {
+        renderAt(tAnim, performance.now());
+      }
+    }
+  });
+
+  btnTheme?.addEventListener('click', () => {
+    setTheme(currentTheme === 'dark' ? 'paper' : 'dark');
+    revealHud();
+  });
+
+  btnPlay?.addEventListener('click', () => {
+    setPaused(!paused);
+    revealHud();
+  });
+
+  btnReplay?.addEventListener('click', () => {
+    replay();
+    revealHud();
+  });
+
+  window.addEventListener('pointermove', revealHud, { passive: true });
+  window.addEventListener('pointerdown', revealHud, { passive: true });
+  window.addEventListener('touchstart', revealHud, { passive: true });
+
+  hud?.addEventListener('focusin', revealHud);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = e.key;
+
+    if (key === 't' || key === 'T') {
+      e.preventDefault();
+      setTheme(currentTheme === 'dark' ? 'paper' : 'dark');
+      revealHud();
+      return;
+    }
+
+    if (key === 'r' || key === 'R') {
+      e.preventDefault();
+      replay();
+      revealHud();
+      return;
+    }
+
+    if (key === ' ' || e.code === 'Space') {
+      if (document.activeElement instanceof HTMLButtonElement) return;
+      e.preventDefault();
+      setPaused(!paused);
+      revealHud();
+    }
+  });
+
+  startWhenVisible();
+}
+
+main();
