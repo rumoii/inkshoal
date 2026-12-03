@@ -1,21 +1,26 @@
 import { integer, type RecipeField, type Tone } from './recipe';
 import { clamp, smooth } from './rng';
 
+/** Packed, straight-alpha RGBA bytes in row order. */
 export type ImageRGBA = { w: number; h: number; data: Uint8Array };
 
-function resizeOnWhite(img: ImageRGBA) {
+function resize(img: ImageRGBA, useAlpha: boolean): ImageRGBA {
   const scale = Math.min(1, 512 / Math.max(img.w, img.h));
   const w = Math.max(8, Math.round(img.w * scale)), h = Math.max(8, Math.round(img.h * scale));
-  const rgb = new Uint8Array(w * h * 3);
+  if (useAlpha && w === img.w && h === img.h) return img;
+  const rgba = new Uint8Array(w * h * 4);
   const { data } = img;
-  function onWhite(pixel: number, channel: number) {
-    return 255 + (data[pixel + channel] - 255) * (data[pixel + 3] / 255);
+  const matte = useAlpha ? 0 : 255;
+  function channel(pixel: number, c: number) {
+    if (c === 3) return data[pixel + 3];
+    return matte + (data[pixel + c] - matte) * (data[pixel + 3] / 255);
   }
   if (w === img.w && h === img.h) {
-    for (let p = 0; p < w * h; p++) {
-      for (let c = 0; c < 3; c++) rgb[p * 3 + c] = Math.round(onWhite(p * 4, c));
+    for (let i = 0; i < rgba.length; i += 4) {
+      for (let c = 0; c < 3; c++) rgba[i + c] = Math.round(channel(i, c));
+      rgba[i + 3] = 255;
     }
-    return { w, h, rgb };
+    return { w, h, data: rgba };
   }
   for (let y = 0; y < h; y++) {
     const sy = clamp((y + 0.5) * img.h / h - 0.5, 0, img.h - 1), y0 = Math.floor(sy);
@@ -23,25 +28,31 @@ function resizeOnWhite(img: ImageRGBA) {
     for (let x = 0; x < w; x++) {
       const sx = clamp((x + 0.5) * img.w / w - 0.5, 0, img.w - 1), x0 = Math.floor(sx);
       const ax = sx - x0, x1 = Math.min(x0 + 1, img.w - 1);
-      for (let c = 0; c < 3; c++) {
-        const top = onWhite((y0 * img.w + x0) * 4, c) * (1 - ax) + onWhite((y0 * img.w + x1) * 4, c) * ax;
-        const bottom = onWhite((y1 * img.w + x0) * 4, c) * (1 - ax) + onWhite((y1 * img.w + x1) * 4, c) * ax;
-        rgb[(y * w + x) * 3 + c] = Math.round(top * (1 - ay) + bottom * ay);
+      function interpolate(c: number) {
+        const top = channel((y0 * img.w + x0) * 4, c) * (1 - ax) + channel((y0 * img.w + x1) * 4, c) * ax;
+        const bottom = channel((y1 * img.w + x0) * 4, c) * (1 - ax) + channel((y1 * img.w + x1) * 4, c) * ax;
+        return top * (1 - ay) + bottom * ay;
       }
+      // Interpolate premultiplied RGB with alpha, then recover the foreground color.
+      const a = useAlpha ? interpolate(3) : 255;
+      const unpremultiply = a > 0 ? 255 / a : 0;
+      const i = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) rgba[i + c] = Math.round(interpolate(c) * unpremultiply);
+      rgba[i + 3] = Math.round(a);
     }
   }
-  return { w, h, rgb };
+  return { w, h, data: rgba };
 }
 
-function cornerColor(rgb: Uint8Array, w: number, h: number) {
+function cornerColor(rgba: Uint8Array, w: number, h: number) {
   const k = Math.min(12, w >> 2, h >> 2);
   const sum = [0, 0, 0];
   for (const oy of [0, h - k]) {
     for (const ox of [0, w - k]) {
       for (let y = oy; y < oy + k; y++) {
         for (let x = ox; x < ox + k; x++) {
-          const i = (y * w + x) * 3;
-          for (let c = 0; c < 3; c++) sum[c] += rgb[i + c];
+          const i = (y * w + x) * 4;
+          for (let c = 0; c < 3; c++) sum[c] += rgba[i + c];
         }
       }
     }
@@ -70,14 +81,20 @@ export function buildField(img: ImageRGBA, opts: { cols: number; tone?: Tone }):
   integer(img.h, 'img.h', 1);
   if (img.data.length !== img.w * img.h * 4) throw new RangeError('img.data: expected w × h RGBA pixels');
   const cols = integer(opts.cols, 'cols', 1);
-  const { w, h, rgb } = resizeOnWhite(img);
-  const [br, bg, bb] = cornerColor(rgb, w, h);
+  const corners = [0, img.w - 1, (img.h - 1) * img.w, img.w * img.h - 1];
+  const useAlpha = corners.every(p => img.data[p * 4 + 3] / 255 < 0.05);
+  const { w, h, data } = resize(img, useAlpha);
+  const background = useAlpha ? undefined : cornerColor(data, w, h);
   const lum = new Float32Array(w * h), mask = new Float32Array(w * h), hl = new Float32Array(w * h);
   for (let p = 0; p < lum.length; p++) {
-    const r = rgb[p * 3], g = rgb[p * 3 + 1], b = rgb[p * 3 + 2];
+    const i = p * 4;
+    if (useAlpha && data[i + 3] === 0) continue;
+    const r = data[i], g = data[i + 1], b = data[i + 2];
     lum[p] = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
     const sat = Math.fround((Math.max(r, g, b) - Math.min(r, g, b)) / 255);
-    mask[p] = smooth(0.035, 0.11, Math.hypot(r - br, g - bg, b - bb) / 441);
+    mask[p] = background
+      ? smooth(0.035, 0.11, Math.hypot(r - background[0], g - background[1], b - background[2]) / 441)
+      : data[i + 3] / 255;
     hl[p] = smooth(0.14, 0.38, sat) * mask[p];
   }
 
@@ -88,7 +105,7 @@ export function buildField(img: ImageRGBA, opts: { cols: number; tone?: Tone }):
     const row = Math.floor(y * fh / h) * fw;
     for (let x = 0; x < w; x++) {
       const k = row + Math.floor(x * fw / w), p = y * w + x;
-      lf[k] += lum[p];
+      lf[k] += useAlpha ? lum[p] * mask[p] : lum[p];
       mf[k] += mask[p];
       hf[k] += hl[p];
       count[k]++;
@@ -96,7 +113,8 @@ export function buildField(img: ImageRGBA, opts: { cols: number; tone?: Tone }):
   }
   for (let k = 0; k < count.length; k++) {
     if (count[k]) {
-      lf[k] /= count[k];
+      const weight = useAlpha ? mf[k] : count[k];
+      if (weight > 0) lf[k] /= weight;
       mf[k] /= count[k];
       hf[k] /= count[k];
     } else {

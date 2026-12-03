@@ -43,10 +43,15 @@ it('requires a recipe and time when switching away from already sampled geometry
   expect(() => toSVG(scene, list, { theme: 'paper' })).toThrow('toSVG(recipe, t, opts)');
 });
 
-it('rasterizes a transparent SVG on white at ingest resolution', async () => {
-  const img = await svgToRGBA('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><circle cx="2" cy="1" r=".5" fill="red"/></svg>');
+it('preserves transparent, translucent and opaque SVG pixels as straight RGBA at ingest resolution', async () => {
+  const img = await svgToRGBA(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2">
+    <circle cx="2" cy="1" r=".5" fill="red"/>
+    <rect x=".5" y=".5" width=".5" height="1" fill="#ff8000" opacity=".5"/>
+  </svg>`);
   expect([img.w, img.h]).toEqual([512, 256]);
-  expect([...img.data.subarray(0, 4)]).toEqual([255, 255, 255, 255]);
+  expect([...img.data.subarray(0, 4)]).toEqual([0, 0, 0, 0]);
+  const partial = (128 * img.w + 96) * 4;
+  expect([...img.data.subarray(partial, partial + 4)]).toEqual([255, 128, 0, 128]);
   const i = (128 * img.w + 256) * 4;
   expect([...img.data.subarray(i, i + 4)]).toEqual([255, 0, 0, 255]);
 });

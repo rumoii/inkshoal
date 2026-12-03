@@ -29,9 +29,16 @@ async function raster<T>(svg: Uint8Array | string, options: Options, read: (imag
 }
 
 export function svgToRGBA(svg: Uint8Array | string): Promise<ImageRGBA> {
-  return raster(svg, { fitTo: { mode: 'width', value: 512 }, background: '#ffffff' }, image => ({
-    w: image.width, h: image.height, data: image.pixels,
-  }));
+  return raster(svg, { fitTo: { mode: 'width', value: 512 } }, image => {
+    const data = image.pixels;
+    // resvg returns premultiplied RGB. ImageRGBA uses straight RGB, as ffmpeg does.
+    for (let i = 0; i < data.length; i += 4) {
+      const alpha = data[i + 3];
+      if (alpha === 0 || alpha === 255) continue;
+      for (let c = 0; c < 3; c++) data[i + c] = Math.round(data[i + c] * 255 / alpha);
+    }
+    return { w: image.width, h: image.height, data };
+  });
 }
 
 export function svgToPNG(svg: string): Promise<Uint8Array> {

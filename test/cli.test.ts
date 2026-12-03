@@ -5,13 +5,15 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { buildSync } from 'esbuild';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { parseRecipe } from '../src/core';
+import { svgToPNG } from '../src/cli/raster';
+import { createScene, parseRecipe, sample, stillTime } from '../src/core';
 import { pattern } from './pattern';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 let script: string, dir: string;
 const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 'missing.json',
-  'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt'];
+  'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt',
+  'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json'];
 
 beforeAll(() => {
   // Run the current entry point even on a fresh checkout before pnpm build.
@@ -56,6 +58,24 @@ it('reports missing ffmpeg on exactly one stderr line and leaves no output', () 
   expect(existsSync(out)).toBe(false);
 });
 
+it.each(['svg', 'png'])('keeps paper ink in a black eye on a transparent %s', async format => {
+  // The cropped black body reaches into the corner swatches, but its four tips are transparent.
+  const face = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+    <rect width="512" height="512" rx="4" fill="black"/>
+    <circle cx="272" cy="272" r="112" fill="#bbb"/>
+    <circle cx="272" cy="272" r="48" fill="black"/>
+  </svg>`;
+  const input = join(dir, 'eye.' + format), out = input + '.json';
+  writeFileSync(input, format === 'svg' ? face : await svgToPNG(face));
+  const result = spawnSync(process.execPath, [script, 'ingest', input, '-o', out, '--cols', '16'],
+    { cwd: root, encoding: 'utf8', windowsHide: true });
+  expect(result.stderr).toBe('');
+  expect(result.status).toBe(0);
+  const recipe = parseRecipe(readFileSync(out, 'utf8'));
+  const paper = sample(createScene(recipe, { theme: 'paper' }), stillTime(recipe));
+  expect(paper.V[8 * paper.cols + 8]).toBeGreaterThan(0);
+});
+
 it('ingests transparent SVG and renders SVG and PNG entirely through the CLI without ffmpeg', () => {
   const input = join(dir, 'input.svg'), recipe = join(dir, 'recipe.json');
   const svg = join(dir, 'frame.svg'), png = join(dir, 'frame.png');
@@ -70,7 +90,7 @@ it('ingests transparent SVG and renders SVG and PNG entirely through the CLI wit
     motion: { sway: [], drip: [] } });
   expect(r.source).toEqual({ name: 'input.svg' });
   const lum = Buffer.from(r.field.lum, 'base64'), mask = Buffer.from(r.field.mask, 'base64');
-  expect([lum[0], mask[0], lum[6 * 24 + 12], mask[6 * 24 + 12]]).toEqual([255, 0, 0, 255]);
+  expect([lum[0], mask[0], lum[6 * 24 + 12], mask[6 * 24 + 12]]).toEqual([0, 0, 0, 255]);
   const still = cli('render', recipe, '-o', png, '--theme', 'paper', '--cell-px', '3');
   expect(still.stderr).toBe('');
   expect(still.status).toBe(0);

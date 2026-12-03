@@ -25,16 +25,52 @@ it('masks the four corners and keeps the center of a 64 × 64 circle', () => {
   expect(buildField(img, { cols: 12 })).toEqual(field);
 });
 
-it('composites transparency over white and stores raw luminance separately from coverage', () => {
+it('composites transparency over white when one corner is opaque', () => {
   const img = circle(64, 64, 255, 0);
   const expected = buildField(img, { cols: 16 });
-  for (let i = 0; i < img.data.length; i += 4) {
+  for (let i = 4; i < img.data.length; i += 4) {
     if (img.data[i] === 255) img.data.set([192, 26, 14, 0], i);
   }
   expect(buildField(img, { cols: 16, tone: { black: 0, white: 1, gamma: 2 } })).toEqual(expected);
   const i = 16 * 32 + 16;
   expect(Buffer.from(expected.lum, 'base64')[i]).toBe(0);
   expect(Buffer.from(expected.mask, 'base64')[i]).toBe(255);
+});
+
+it('requires alpha below 5% at each source corner before resizing', () => {
+  const w = 1024, h = 16, data = new Uint8Array(w * h * 4).fill(255);
+  const corners = [0, w - 1, (h - 1) * w, w * h - 1];
+  const centerMask = () => Buffer.from(buildField({ w, h, data }, { cols: 4 }).mask, 'base64')[4 * 8 + 4];
+  for (const p of corners) data[p * 4 + 3] = 12;
+  expect(centerMask()).toBe(255);
+  for (const p of corners) {
+    data[p * 4 + 3] = 13;
+    expect(centerMask()).toBe(0);
+    data[p * 4 + 3] = 12;
+  }
+});
+
+it('keeps foreground color separate from partial coverage in averaged and nearest bins', () => {
+  const img = circle(16, 16, 255, 255);
+  for (let i = 3; i < img.data.length; i += 4) img.data[i] = 0;
+  img.data.set([255, 0, 0, 128], (8 * img.w + 8) * 4);
+  const averaged = buildField(img, { cols: 4 }), nearest = buildField(img, { cols: 16 });
+  for (const key of ['lum', 'mask', 'hl'] as const) {
+    expect(Buffer.from(nearest[key], 'base64')[1]).toBe(0);
+  }
+  expect([averaged.lum, averaged.mask, averaged.hl].map(s => Buffer.from(s, 'base64')[4 * 8 + 4]))
+    .toEqual([54, 32, 32]);
+  expect([nearest.lum, nearest.mask, nearest.hl].map(s => Buffer.from(s, 'base64')[17 * 32 + 17]))
+    .toEqual([54, 128, 128]);
+});
+
+it('resizes alpha and foreground color without picking up RGB from transparent pixels', () => {
+  const w = 1024, h = 8, data = new Uint8Array(w * h * 4);
+  for (let p = 0; p < w * h; p++) data.set(p % 2 ? [0, 0, 255, 0] : [255, 0, 0, 128], p * 4);
+  data[3] = data[(h - 1) * w * 4 + 3] = 0;
+  const field = buildField({ w, h, data }, { cols: 256 });
+  expect([field.lum, field.mask, field.hl].map(s => Buffer.from(s, 'base64')[4 * field.w + 20]))
+    .toEqual([54, 64, 64]);
 });
 
 it('caps the source at 512 before deriving rows and fills bins larger than the source', () => {
