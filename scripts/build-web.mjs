@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 export async function buildWeb(entry, page, output) {
   if (!existsSync(entry) || !existsSync(page)) {
     console.log('web page not found, skipped');
-    return;
+    return false;
   }
   const html = await readFile(page, 'utf8');
   for (const name of ['TITLE', 'RECIPE', 'SCRIPT']) {
@@ -31,8 +31,11 @@ export async function buildWeb(entry, page, output) {
     await rm(temp, { force: true });
     throw err;
   }
+  return true;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await buildWeb('src/web/page.ts', 'src/web/page.html', 'dist/web-template.html');
+  const output = 'dist/web-template.html';
+  const built = await buildWeb('src/web/page.ts', 'src/web/page.html', output);
+  if (!built) await rm(output, { force: true });
 }

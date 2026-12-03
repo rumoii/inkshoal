@@ -1,4 +1,5 @@
 node_modules/
 .pnpm-local/
 dist/
+skill/bin/
 out/
