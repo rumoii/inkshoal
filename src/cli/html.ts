@@ -1,0 +1,36 @@
+import { readFileSync } from 'node:fs';
+import { serializeRecipe, type Recipe } from '../core';
+
+function escapeTitle(title: string): string {
+  return title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+export function renderHTML(recipe: Recipe, override?: string): string {
+  let template: string;
+  try { template = readFileSync(new URL('./web-template.html', import.meta.url), 'utf8'); }
+  catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    throw new Error('web-template.html not found beside the CLI. Run pnpm build with the web page sources first.');
+  }
+  const title = override ?? recipe.source.name;
+  const data = serializeRecipe(recipe).replaceAll('<', '\\u003c');
+  let titles = 0, recipes = 0;
+  // Only template markers are slots. Leave the bundled program and all
+  // replacement text intact, even if a string contains a marker or "$&".
+  const html = template.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>|<!--INKSHOAL:(TITLE|RECIPE|SCRIPT)-->/gi,
+    (match, slot?: string) => {
+      if (slot === undefined) return match;
+      if (slot === 'TITLE') {
+        titles++;
+        return escapeTitle(title.trim() ? title : 'inkshoal');
+      }
+      if (slot === 'RECIPE') {
+        recipes++;
+        return `<script id="inkshoal-recipe" type="application/json">${data}</script>`;
+      }
+      throw new Error('web-template.html contains an unbuilt SCRIPT marker. Run pnpm build first.');
+    });
+  if (titles !== 1 || recipes !== 1) throw new Error('web-template.html requires one TITLE and one RECIPE marker. Run pnpm build first.');
+  return html;
+}

@@ -55,3 +55,21 @@ const t = stillTime(recipe);
 const paper = toSVG(scene, dots(scene, sample(scene, t)));
 const adaptive = toSVG(recipe, t, { theme: 'auto' });
 ```
+
+### 导出列数
+
+`resampleRecipe(recipe, cols)` 从已有配方生成指定列数的配方，按像素覆盖面积分别平均 `lum`、`mask` 和 `hl`，最后舍入为字节。新行数是原行数乘以新旧列数之比，四舍五入且至少为 1。其余配方字段随结果保留。列数须为正整数，和原配方相同时可直接复用，超过原列数会报错。
+
+`inkshoal render` 的 `--cols N` 对 SVG、PNG、HTML 和 TXT 都生效。例如 `--cols 72 --theme auto` 可生成适合嵌入 README 的双主题 SVG。重新对原图执行 `ingest` 可以获得更高的取样分辨率。
+
+### 终端文本
+
+`toText(scene, frame, {mode})` 返回固定宽度的多行字符串，每行均为 `scene.cols` 个字符，以 `\n` 分隔，保留末列空白。`render -o image.txt` 默认选择 `braille`。每个 U+2800–U+28FF 字符覆盖已定调墨场 `Tf` 的 2 × 4 个采样点，使用 4 × 4 Bayer 有序抖动，输出 `ceil(fh / 4)` 行。底部不足四行的点保持空白。此模式取场景的静态墨场。
+
+`--text ascii` 从当前采样帧的 `V` 取墨值，用亮度坡上的一个 ASCII 字符表示一格。纵向每两格取均值，剩余的单行单独取样，输出 `ceil(rows / 2)` 行，以补偿终端字符约 1∶2 的宽高比。两种模式都按所选场景定调，`--theme paper` 默认取暗部着墨。TXT 的 `auto` 使用深色场景。
+
+### 独立 HTML
+
+`render -o image.html` 将配方嵌入可离线打开的单文件网页。`--title` 指定页标题，默认取 `source.name`，空标题回退到 `inkshoal`。标题按 HTML 转义，配方作为 `id="inkshoal-recipe"` 的 JSON 数据嵌入，`<` 编码为 `\u003c`。`--theme` 可设置嵌入配方的默认主题。
+
+网页源文件齐备后，`pnpm build` 会将程序内联到 `dist/web-template.html`。CLI 从自身旁边读取该文件。缺少模板时，HTML 导出会提示先运行 `pnpm build`。

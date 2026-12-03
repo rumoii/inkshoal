@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { buildField, createScene, dots, parseRecipe, sample, serializeRecipe, stillTime, toSVG } from '../core';
+import { buildField, createScene, dots, parseRecipe, resampleRecipe, sample, serializeRecipe, stillTime, toSVG, toText } from '../core';
 import { DEFAULT_PALETTE, DEFAULT_SKIN, integer, parseTone } from '../core/recipe';
 import { decodeImage } from './ffmpeg';
+import { renderHTML } from './html';
 import { svgToPNG, svgToRGBA } from './raster';
 
 const output = { type: 'string', short: 'o' } as const;
@@ -64,14 +65,21 @@ async function ingest(args: string[]) {
 async function render(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     output, t: { type: 'string' }, theme: { type: 'string' }, 'cell-px': { type: 'string' },
+    cols: { type: 'string' }, text: { type: 'string' }, title: { type: 'string' },
   } });
   const { input, out } = paths(positionals, values.output);
   const ext = extname(out).toLowerCase();
-  if (ext !== '.svg' && ext !== '.png') throw new Error('-o: expected an .svg or .png filename');
-  const recipe = parseRecipe(readFileSync(input, 'utf8'));
-  const t = numberOption(values.t, stillTime(recipe), '--t');
+  if (!['.svg', '.png', '.html', '.txt'].includes(ext)) throw new Error('-o: expected an .svg, .png, .html or .txt filename');
+  const original = parseRecipe(readFileSync(input, 'utf8'));
+  const recipe = resampleRecipe(original, numberOption(values.cols, original.grid.cols, '--cols'));
   const theme = values.theme ?? recipe.theme;
   if (theme !== 'dark' && theme !== 'paper' && theme !== 'auto') throw new Error('--theme: expected dark, paper or auto');
+  if (ext === '.html') {
+    writeOutput(out, renderHTML({ ...recipe, theme }, values.title));
+    console.log(out);
+    return;
+  }
+  const t = numberOption(values.t, stillTime(recipe), '--t');
   const cellPx = numberOption(values['cell-px'], 6, '--cell-px');
   if (theme === 'auto' && ext === '.svg') {
     writeOutput(out, toSVG(recipe, t, { theme, cellPx }));
@@ -79,7 +87,15 @@ async function render(args: string[]) {
     return;
   }
   const scene = createScene(recipe, { theme: theme === 'auto' ? 'dark' : theme });
-  const list = dots(scene, sample(scene, t));
+  const frame = sample(scene, t);
+  if (ext === '.txt') {
+    const mode = values.text ?? 'braille';
+    if (mode !== 'braille' && mode !== 'ascii') throw new Error('--text: expected braille or ascii');
+    writeOutput(out, toText(scene, frame, { mode }));
+    console.log(`${out} (${scene.cols} columns, ${mode})`);
+    return;
+  }
+  const list = dots(scene, frame);
   const svg = toSVG(scene, list, { cellPx });
   writeOutput(out, ext === '.png' ? await svgToPNG(svg) : svg);
   console.log(`${out} (${list.n} dots)`);
@@ -89,7 +105,7 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'ingest') return ingest(args);
   if (command === 'render') return render(args);
-  throw new Error('Usage: inkshoal ingest <image> -o <recipe.json> | render <recipe.json> -o <out.svg|out.png>');
+  throw new Error('Usage: inkshoal ingest <image> -o <recipe.json> | render <recipe.json> -o <out.svg|out.png|out.html|out.txt>');
 }
 
 main().catch((err: unknown) => {

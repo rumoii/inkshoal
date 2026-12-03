@@ -2,19 +2,23 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, existsSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { buildSync } from 'esbuild';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { parseRecipe } from '../src/core';
+import { pattern } from './pattern';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 let script: string, dir: string;
-const files = ['input.svg', 'recipe.json', 'frame.png', 'frame.svg', 'missing.json'];
+const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 'missing.json',
+  'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt'];
 
 beforeAll(() => {
   // Run the current entry point even on a fresh checkout before pnpm build.
-  script = buildSync({ entryPoints: [join(root, 'src/cli/index.ts')], bundle: true, write: false,
-    platform: 'node', format: 'esm', target: 'node20', packages: 'external' }).outputFiles[0].text;
   dir = mkdtempSync(join(root, 'node_modules', '.inkshoal-cli-'));
+  script = join(dir, 'cli.mjs');
+  buildSync({ entryPoints: [join(root, 'src/cli/index.ts')], bundle: true, outfile: script,
+    platform: 'node', format: 'esm', target: 'node20', packages: 'external' });
 });
 
 afterAll(() => {
@@ -29,9 +33,15 @@ afterAll(() => {
 function cli(...args: string[]) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !['PATH', 'INKSHOAL_FFMPEG'].includes(key.toUpperCase())));
-  return spawnSync(process.execPath, ['--input-type=module', '-', ...args], {
-    cwd: root, env: { ...env, PATH: '', INKSHOAL_FFMPEG: '' }, input: script, encoding: 'utf8', windowsHide: true,
+  return spawnSync(process.execPath, [script, ...args], {
+    cwd: root, env: { ...env, PATH: '', INKSHOAL_FFMPEG: '' }, encoding: 'utf8', windowsHide: true,
   });
+}
+
+function buildFixture(entry: string, page: string, output: string) {
+  return spawnSync(process.execPath, ['--input-type=module', '-e',
+    "import {buildWeb} from './scripts/build-web.mjs'; await buildWeb(...process.argv.slice(1));",
+    entry, page, output], { cwd: root, encoding: 'utf8' });
 }
 
 it('reports missing ffmpeg on exactly one stderr line and leaves no output', () => {
@@ -78,4 +88,89 @@ it('rejects the removed ingest --invert flag', () => {
   const result = cli('ingest', 'fixtures/nun-d01-512.jpg', '-o', join(dir, 'missing.json'), '--invert');
   expect(result.status).toBe(1);
   expect(result.stderr).toMatch(/unknown option.*--invert/i);
+});
+
+it('skips the web build with exactly one line when the page sources are absent', () => {
+  const r = spawnSync(process.execPath, [join(root, 'scripts/build-web.mjs')], { cwd: dir, encoding: 'utf8' });
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+  expect(r.stdout.trimEnd()).toBe('web page not found, skipped');
+  const absent = join(dir, 'absent'), output = join(dir, 'web-template.html');
+  const onlyPage = buildFixture(absent, join(root, 'test/fixtures/web-template.html'), output);
+  const onlyEntry = buildFixture(join(root, 'test/pattern.ts'), absent, output);
+  for (const result of [onlyPage, onlyEntry]) {
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(result.stdout.trimEnd()).toBe('web page not found, skipped');
+  }
+  expect(existsSync(output)).toBe(false);
+});
+
+it('explains how to build a missing HTML template and creates no output', () => {
+  const target = join(dir, 'missing.html');
+  const r = cli('render', 'fixtures/nun.recipe.json', '-o', target);
+  expect(r.status).toBe(1);
+  expect(r.stderr).toMatch(/web-template\.html.*pnpm build/i);
+  expect(existsSync(target)).toBe(false);
+});
+
+it('bundles the fixture page, escapes titles, and round trips inert recipe data through HTML', () => {
+  const entry = join(dir, 'fixture-entry.ts'), template = join(dir, 'web-template.html');
+  const fixture = join(root, 'test/fixtures/web-template.html');
+  writeFileSync(join(dir, 'fixture-label.ts'), 'export const label: string = "fixture $& </script>";');
+  writeFileSync(entry, 'import { label } from "./fixture-label"; globalThis.fixtureLabel = label;');
+  const build = buildFixture(entry, fixture, template);
+  expect(build.stderr).toBe('');
+  expect(build.status).toBe(0);
+  try {
+    const built = readFileSync(template, 'utf8');
+    expect(built).toContain('<!--INKSHOAL:TITLE-->');
+    expect(built).toContain('<!--INKSHOAL:RECIPE-->');
+    expect(built).not.toContain('<!--INKSHOAL:SCRIPT-->');
+    const code = built.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+    expect(code).toBeTruthy();
+    const sandbox = { fixtureLabel: '' };
+    runInNewContext(code!, sandbox);
+    expect(sandbox.fixtureLabel).toBe('fixture $& </script>');
+
+    const input = join(dir, 'page.json'), out = join(dir, 'page.html');
+    const note = 'literal </script> $& <!--INKSHOAL:TITLE-->';
+    const recipe = parseRecipe({ ...pattern(), note, source: { name: 'R&D' } });
+    writeFileSync(input, JSON.stringify(recipe));
+    const title = `<title> " ' & $&`;
+    const result = cli('render', input, '-o', out, '--title', title);
+    expect(result.status).toBe(0);
+    const html = readFileSync(out, 'utf8');
+    expect(html).not.toMatch(/<!--INKSHOAL:(?:TITLE|RECIPE|SCRIPT)-->/);
+    expect(html.match(/<script>([\s\S]*?)<\/script>/)?.[1]).toBe(code);
+    expect(html).toContain('<title>&lt;title&gt; &quot; &#39; &amp; $&amp;</title>');
+    const data = html.match(/<script id="inkshoal-recipe" type="application\/json">([\s\S]*?)<\/script>/)?.[1];
+    expect(data).toContain('\\u003c/script>');
+    expect(JSON.parse(data!)).toEqual(recipe);
+    const alternate = cli('render', input, '-o', out, '--cols', '6', '--theme', 'paper');
+    expect(alternate.status).toBe(0);
+    const alt = readFileSync(out, 'utf8');
+    expect(alt).toContain('<title>R&amp;D</title>');
+    expect(JSON.parse(alt.match(/type="application\/json">([\s\S]*?)<\/script>/)![1]))
+      .toMatchObject({ grid: { cols: 6, rows: 4 }, theme: 'paper' });
+    writeFileSync(input, JSON.stringify(pattern()));
+    expect(cli('render', input, '-o', out).status).toBe(0);
+    expect(readFileSync(out, 'utf8')).toContain('<title>inkshoal</title>');
+  } finally {
+    unlinkSync(template);
+  }
+});
+
+it('renders fixed-width text and rejects invalid modes or upscaling before overwriting it', () => {
+  const out = join(dir, 'small.txt');
+  expect(cli('render', 'fixtures/nun.recipe.json', '-o', out, '--cols', '20').status).toBe(0);
+  const braille = readFileSync(out, 'utf8');
+  expect(braille.split('\n').map(line => line.length)).toEqual(Array(10).fill(20));
+  expect(braille).toMatch(/^[\u2800-\u28ff\n]+$/u);
+  for (const args of [['--text', 'emoji'], ['--cols', '141']]) {
+    const r = cli('render', 'fixtures/nun.recipe.json', '-o', out, ...args);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/text|cols/i);
+    expect(readFileSync(out, 'utf8')).toBe(braille);
+  }
 });

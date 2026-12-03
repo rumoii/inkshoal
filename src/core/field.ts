@@ -50,7 +50,10 @@ function cornerColor(rgb: Uint8Array, w: number, h: number) {
 }
 
 function encodeChannel(values: Float32Array): string {
-  const bytes = Uint8Array.from(values, value => Math.round(value * 255));
+  return encodeBytes(Uint8Array.from(values, value => Math.round(value * 255)));
+}
+
+export function encodeBytes(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 8192) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
