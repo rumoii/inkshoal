@@ -1,0 +1,25 @@
+{
+  "name": "inkshoal",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "inkshoal": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "esbuild src/cli/index.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outfile=dist/cli.js --log-level=warning && esbuild src/core/index.ts --bundle --platform=browser --target=es2022 --format=esm --outfile=dist/core.js --log-level=warning",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "esbuild": "^0.25.12",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2"
+  }
+}
