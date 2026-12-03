@@ -40,6 +40,22 @@ it('dithers a uniform half-ink field into an ordered pattern', () => {
   for (const ch of s) expect((ch.charCodeAt(0) - 0x2800).toString(2).replace(/0/g, '')).toHaveLength(4);
 });
 
+it.each([{ detail: 1.8 }, { edge: 0.8 }])('exports %o in both terminal modes', overrides => {
+  const { w, h } = recipe.field;
+  const lum = Buffer.alloc(w * h, 64);
+  for (let y = 0; y < h; y++) lum.fill(160, y * w + w / 2, (y + 1) * w);
+  const step = { ...recipe, tone: { black: 0, white: 1, gamma: 1 },
+    field: { ...recipe.field, lum: lum.toString('base64'), mask: Buffer.alloc(w * h, 255).toString('base64') } };
+  const plain = createScene(step);
+  const tuned = createScene(parseRecipe({ ...step,
+    palette: { ...recipe.palette, dark: { ...recipe.palette.dark, ...overrides } } }));
+  const t = stillTime(recipe);
+  for (const mode of ['braille', 'ascii'] as const) {
+    expect(toText(tuned, sample(tuned, t), { mode })).not.toBe(toText(plain, sample(plain, t), { mode }));
+  }
+  expect(tuned.Tf).toEqual(plain.Tf);
+});
+
 it('maps two-row mean ink and an odd final row through the prototype ASCII ramp', () => {
   const small = parseRecipe(pattern(3, 3)), scene = createScene(small);
   const frame = sample(scene, stillTime(small));

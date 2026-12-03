@@ -1,3 +1,4 @@
+import { enhanceInk } from '../enhance';
 import type { Frame } from '../frame';
 import type { Scene } from '../scene';
 
@@ -14,6 +15,7 @@ const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW
 
 function braille(scene: Scene): string {
   const { fw, fh, Tf } = scene, lines: string[] = [];
+  const ink = enhanceInk(Tf, scene.GXf, scene.GYf, fw, scene.look);
   const thresholds = BAYER.map(rank => Math.max(scene.recipe.skin.thr, (rank + 0.5) / 16));
   for (let y = 0; y < fh; y += 4) {
     let line = '';
@@ -21,7 +23,7 @@ function braille(scene: Scene): string {
       let bits = 0;
       for (let dy = 0; dy < 4 && y + dy < fh; dy++) {
         for (let dx = 0; dx < 2; dx++) {
-          const value = Tf[(y + dy) * fw + x + dx];
+          const value = ink[(y + dy) * fw + x + dx];
           if (value > thresholds[dy * 4 + (x + dx) % 4]) bits |= DOT_BITS[dy * 2 + dx];
         }
       }

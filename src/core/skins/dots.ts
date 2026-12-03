@@ -8,6 +8,7 @@ export type DotList = {
 
 export function dots(scene: Scene, frame: Frame): DotList {
   const { skin, texture } = scene.recipe;
+  const { dotScale, alphaCurve } = scene.look;
   const size = frame.V.length;
   const x = new Float32Array(size), y = new Float32Array(size);
   const r = new Float32Array(size), a = new Float32Array(size), hl = new Uint8Array(size);
@@ -15,7 +16,7 @@ export function dots(scene: Scene, frame: Frame): DotList {
   for (let i = 0; i < size; i++) {
     let ink = frame.V[i], alpha: number, highlight = false;
     if (ink >= skin.thr && ink > 0.003) {
-      alpha = Math.pow(ink, skin.alphaCurve);
+      alpha = Math.pow(ink, alphaCurve);
       highlight = frame.H[i] > 0.35;
     } else if (texture.on && scene.tex[i] > 0) {
       ink = 0.16;
@@ -27,7 +28,7 @@ export function dots(scene: Scene, frame: Frame): DotList {
     if (opacity < 0.02) continue;
     x[n] = frame.x[i];
     y[n] = frame.y[i];
-    r[n] = ink * 0.5 * skin.dotScale;
+    r[n] = ink * 0.5 * dotScale;
     a[n] = opacity;
     hl[n] = Number(highlight);
     n++;

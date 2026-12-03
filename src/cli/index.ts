@@ -38,9 +38,20 @@ function writeOutput(out: string, data: string | Uint8Array) {
   }
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function mergePatch(base: unknown, patch: unknown): unknown {
+  if (!isObject(base) || !isObject(patch)) return patch;
+  const entries = Object.entries(patch).map(([key, value]) =>
+    [key, Object.hasOwn(base, key) ? mergePatch(base[key], value) : value]);
+  return { ...base, ...Object.fromEntries(entries) };
+}
+
 async function ingest(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-    output, cols: { type: 'string' }, seed: { type: 'string' }, motion: { type: 'string' },
+    output, cols: { type: 'string' }, seed: { type: 'string' }, motion: { type: 'string' }, patch: { type: 'string' },
     black: { type: 'string' }, white: { type: 'string' }, gamma: { type: 'string' },
   } });
   const { input, out } = paths(positionals, values.output);
@@ -54,12 +65,17 @@ async function ingest(args: string[]) {
   const motion = values.motion === undefined ? undefined : JSON.parse(readFileSync(values.motion, 'utf8'));
   const img = extname(input).toLowerCase() === '.svg' ? await svgToRGBA(readFileSync(input)) : decodeImage(input);
   const field = buildField(img, { cols });
-  const recipe = parseRecipe({
+  let recipe = parseRecipe({
     inkshoal: 1, seed, grid: { cols, rows: field.h / 2 }, field, skin: DEFAULT_SKIN,
     tone, palette: DEFAULT_PALETTE, theme: 'dark', motion, source: { name: basename(input) },
   });
+  if (values.patch !== undefined) {
+    const patch: unknown = JSON.parse(readFileSync(values.patch, 'utf8'));
+    if (!isObject(patch)) throw new Error('--patch: expected a JSON object');
+    recipe = parseRecipe(mergePatch(recipe, patch));
+  }
   writeOutput(out, serializeRecipe(recipe));
-  console.log(`${out} (${cols} × ${recipe.grid.rows} cells)`);
+  console.log(`${out} (${recipe.grid.cols} × ${recipe.grid.rows} cells)`);
 }
 
 async function render(args: string[]) {

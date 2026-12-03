@@ -34,7 +34,16 @@
       "bg": "#ece8df",
       "ink": "#1d1a24",
       "hl": "#6b45d6",
-      "invert": true
+      "invert": true,
+      "tone": {
+        "black": 0.06,
+        "white": 1,
+        "gamma": 0.9
+      },
+      "dotScale": 1.2,
+      "alphaCurve": 0.45,
+      "detail": 1.8,
+      "edge": 0.8
     }
   },
   "theme": "dark",
@@ -49,20 +58,6 @@
         "v1": 0.8
       }
     ],
-    "drip": [
-      {
-        "len": 0.19,
-        "rate": 0.4,
-        "u": 0.392,
-        "v": 0.468
-      },
-      {
-        "len": 0.19,
-        "rate": 0.4,
-        "u": 0.617,
-        "v": 0.478
-      }
-    ],
     "breath": {
       "amp": 1,
       "period": 10,
@@ -71,6 +66,7 @@
       "liftV0": 0.6,
       "liftV1": 0.97
     },
+    "drip": [],
     "assemble": {
       "dur": 1.6,
       "spread": 0.55
@@ -79,9 +75,16 @@
   "source": {
     "name": "nun-d01-512.jpg"
   },
-  "hlAmt": 0.7,
+  "hlAmt": 0,
   "texture": {
     "on": true,
     "amt": 0.12
+  },
+  "interaction": {
+    "mode": "vortex",
+    "ripple": true,
+    "radius": 16,
+    "strength": 1,
+    "spring": 4
   }
 }

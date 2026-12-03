@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { createScene, parseRecipe, sample, stillTime, type Frame } from '../src/core';
@@ -13,6 +14,58 @@ function isolatedDrop(cols: number, rows: number) {
   return createScene(parseRecipe({ ...base, field: { ...base.field, mask: zero, hl: zero },
     motion: { breath: { amp: 0 }, drip: [{ u: 0.5, v: 0.25, rate: 0.01, len: 0.19 }] } }));
 }
+
+function stepScene(detail: number, edge: number) {
+  const base = pattern(6, 5), { w, h } = base.field;
+  const lum = Buffer.alloc(w * h);
+  for (let y = 2; y < h; y++) {
+    for (let x = 0; x < w; x++) lum[y * w + x] = x < 6 ? 64 : 160;
+  }
+  return createScene(parseRecipe({ ...base, tone: { black: 0, white: 1, gamma: 1 },
+    motion: { breath: { amp: 0 } }, palette: { ...base.palette, dark: { ...base.palette.dark, detail, edge } },
+    field: { ...base.field, lum: lum.toString('base64'), mask: Buffer.alloc(w * h, 255).toString('base64') } }));
+}
+
+it('matches the original frame bytes with missing or zero enhancement', () => {
+  const base = parseRecipe(pattern());
+  const zero = parseRecipe({ ...base, palette: { ...base.palette, dark: { ...base.palette.dark, detail: 0, edge: 0 } } });
+  for (const recipe of [base, zero]) {
+    const frame = sample(createScene(recipe), 2.5), hash = createHash('sha256');
+    for (const key of channels) hash.update(bytes(frame[key]));
+    // Captured from the same seven channels at d935bca.
+    expect(hash.digest('hex')).toBe('ab3213393a22ef970dfe3b7b12da1982d08f14446f8ea23c3440578495f99ff2');
+  }
+});
+
+it('sharpens both sides of a step and averages only covered cells at the border', () => {
+  const plain = sample(stepScene(0, 0), 2), sharp = sample(stepScene(1, 0), 2);
+  const left = 3 * plain.cols + 2, right = left + 1;
+  expect(sharp.V[left]).toBeLessThan(plain.V[left]);
+  expect(sharp.V[right]).toBeGreaterThan(plain.V[right]);
+  // At (0, 1) the blur covers three columns and four rows, one of which is blank.
+  expect(sharp.V[plain.cols]).toBeCloseTo((64 / 255) * 1.25, 7);
+});
+
+it('adds squared gradient ink to nonempty cells and leaves flat and empty cells alone', () => {
+  const plain = sample(stepScene(0, 0), 2), edged = sample(stepScene(0, 0.8), 2);
+  const i = 3 * plain.cols + 3, g = Math.min(1, Math.hypot(plain.GX[i], plain.GY[i]) * 0.5);
+  expect(edged.V[i]).toBeGreaterThan(plain.V[i]);
+  expect(edged.V[i]).toBe(Math.fround(Math.min(1, plain.V[i] + 0.8 * g * g)));
+  expect(edged.V[0]).toBe(0);
+  expect(edged.V[i + 1]).toBe(plain.V[i + 1]);
+});
+
+it('reproduces enhanced frames across seeks without changing an earlier frame', () => {
+  const base = parseRecipe(pattern());
+  const tuned = parseRecipe({ ...base, palette: { ...base.palette, dark: { ...base.palette.dark, detail: 1.8, edge: 0.8 } } });
+  const scene = createScene(tuned), first = sample(scene, 2.5), saved = Buffer.from(bytes(first.V));
+  expect(saved.equals(bytes(sample(createScene(base), 2.5).V))).toBe(false);
+  sample(scene, 7);
+  sample(scene, 0.5);
+  for (const frame of [first, sample(scene, 2.5), sample(createScene(tuned), 2.5)]) {
+    expect(bytes(frame.V).equals(saved)).toBe(true);
+  }
+});
 
 it('samples all seven channels bit-for-bit after forward and backward seeks', () => {
   const scene = createScene(nun);

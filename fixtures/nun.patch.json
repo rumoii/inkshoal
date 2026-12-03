@@ -1,0 +1,14 @@
+{
+  "hlAmt": 0,
+  "theme": "dark",
+  "palette": {
+    "paper": {
+      "tone": { "black": 0.06, "white": 1, "gamma": 0.9 },
+      "dotScale": 1.2,
+      "alphaCurve": 0.45,
+      "detail": 1.8,
+      "edge": 0.8
+    }
+  },
+  "interaction": { "mode": "vortex", "ripple": true, "radius": 16, "strength": 1, "spring": 4 }
+}

@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 let script: string, dir: string;
 const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 'missing.json',
   'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt',
-  'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json'];
+  'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json'];
 
 beforeAll(() => {
   // Run the current entry point even on a fresh checkout before pnpm build.
@@ -108,6 +108,34 @@ it('rejects the removed ingest --invert flag', () => {
   const result = cli('ingest', 'fixtures/nun-d01-512.jpg', '-o', join(dir, 'missing.json'), '--invert');
   expect(result.status).toBe(1);
   expect(result.stderr).toMatch(/unknown option.*--invert/i);
+});
+
+it('deep merges a patch after motion, replaces arrays, and validates before writing', () => {
+  const input = join(dir, 'patch-input.svg'), motion = join(dir, 'motion.json');
+  const patch = join(dir, 'patch.json'), out = join(dir, 'patched.json');
+  writeFileSync(input, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><circle cx="2" cy="2" r="1"/></svg>');
+  writeFileSync(motion, JSON.stringify({ breath: { amp: 0.5 }, sway: [{ amp: 2, r0: 0.1 }, { amp: 3 }],
+    drip: [{ u: 0.4, v: 0.5 }] }));
+  writeFileSync(patch, JSON.stringify({ tone: { gamma: 1.5 }, palette: { paper: { edge: 0.8 } },
+    motion: { breath: { period: 7 }, sway: [{ amp: 4 }], drip: [] } }));
+  const args = ['ingest', input, '-o', out, '--cols', '4', '--patch', patch, '--motion', motion];
+  const result = cli(...args);
+  expect(result.stderr).toBe('');
+  expect(result.status).toBe(0);
+  const saved = readFileSync(out, 'utf8');
+  const recipe = parseRecipe(saved);
+  expect(recipe.tone).toEqual({ black: 0.06, white: 0.9, gamma: 1.5 });
+  expect(recipe.palette.paper).toMatchObject({ ink: '#1d1a24', invert: true, edge: 0.8 });
+  expect(recipe.motion).toMatchObject({ breath: { amp: 0.5, period: 7 }, drip: [], sway: [{ amp: 4, r0: 0.17 }] });
+  expect(recipe.motion.sway).toHaveLength(1);
+
+  for (const [bad, path] of [['{"motion":{"breath":{"period":0}}}', 'motion.breath.period'], ['[]', '--patch']]) {
+    writeFileSync(patch, bad);
+    const rejected = cli(...args);
+    expect(rejected.status).toBe(1);
+    expect(rejected.stderr).toContain(path);
+    expect(readFileSync(out, 'utf8')).toBe(saved);
+  }
 });
 
 it('skips the web build with exactly one line when the page sources are absent', () => {

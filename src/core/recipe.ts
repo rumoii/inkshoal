@@ -2,7 +2,13 @@ export type SceneTheme = 'dark' | 'paper';
 export type Theme = SceneTheme | 'auto';
 export type Tone = { black: number; white: number; gamma: number };
 export type RecipeField = { w: number; h: number; lum: string; mask: string; hl: string };
-export type Colors = { bg: string; ink: string; hl: string; invert: boolean };
+export type Colors = {
+  bg: string; ink: string; hl: string; invert: boolean;
+  tone?: Partial<Tone>; dotScale?: number; alphaCurve?: number; detail?: number; edge?: number;
+};
+const INTERACTION_MODES = ['none', 'repel', 'vortex', 'scatter', 'lens'] as const;
+export type InteractionMode = typeof INTERACTION_MODES[number];
+export type Interaction = { mode: InteractionMode; ripple: boolean; radius: number; strength: number; spring: number };
 export type Breath = { amp: number; period: number; cx: number; cy: number; liftV0: number; liftV1: number };
 export type Sway = { amp: number; cx: number; r0: number; r1: number; v0: number; v1: number };
 export type Drip = { u: number; v: number; len: number; rate: number };
@@ -21,6 +27,7 @@ export interface Recipe {
   hlAmt: number;
   texture: { on: boolean; amt: number };
   motion: Motion;
+  interaction: Interaction;
   source: { name: string };
 }
 
@@ -30,6 +37,7 @@ export const DEFAULT_PALETTE = {
   dark: { bg: '#17151c', ink: '#ece6f5', hl: '#b49cff', invert: false },
   paper: { bg: '#ece8df', ink: '#1d1a24', hl: '#6b45d6', invert: true },
 };
+const DEFAULT_INTERACTION: Interaction = { mode: 'vortex', ripple: true, radius: 16, strength: 1, spring: 4 };
 
 export class RecipeError extends Error {
   constructor(path: string, reason: string) {
@@ -130,7 +138,19 @@ function parseMotion(input: unknown): Motion {
   return { ...m, breath: b, sway, drip, assemble };
 }
 
-function colors(value: unknown, theme: SceneTheme): Colors {
+function parseInteraction(input: unknown): Interaction {
+  const settings = { ...DEFAULT_INTERACTION, ...optionalObject(input, 'interaction') };
+  if (!INTERACTION_MODES.includes(settings.mode)) {
+    throw new RecipeError('interaction.mode', 'expected one of ' + INTERACTION_MODES.join(', '));
+  }
+  boolean(settings.ripple, 'interaction.ripple');
+  positive(settings.radius, 'interaction.radius');
+  numeric(settings.strength, 'interaction.strength', 0);
+  positive(settings.spring, 'interaction.spring');
+  return settings;
+}
+
+function colors(value: unknown, theme: SceneTheme, tone: Tone): Colors {
   const path = 'palette.' + theme;
   const p = object(value, path);
   function color(key: string) {
@@ -139,7 +159,19 @@ function colors(value: unknown, theme: SceneTheme): Colors {
     return s;
   }
   const invert = p.invert === undefined ? DEFAULT_PALETTE[theme].invert : boolean(p.invert, path + '.invert');
-  return { ...p, bg: color('bg'), ink: color('ink'), hl: color('hl'), invert };
+  const palette: Colors = { ...p, bg: color('bg'), ink: color('ink'), hl: color('hl'), invert };
+  if (p.tone !== undefined) {
+    const overrides = object(p.tone, path + '.tone');
+    parseTone({ ...tone, ...overrides }, path + '.tone');
+    palette.tone = { ...overrides };
+  }
+  for (const key of ['dotScale', 'alphaCurve'] as const) {
+    if (p[key] !== undefined) palette[key] = positive(p[key], path + '.' + key);
+  }
+  for (const key of ['detail', 'edge'] as const) {
+    if (p[key] !== undefined) palette[key] = numeric(p[key], path + '.' + key, 0);
+  }
+  return palette;
 }
 
 function channel(value: unknown, path: string, size: number): string {
@@ -172,6 +204,7 @@ export function parseRecipe(json: unknown): Recipe {
   const skin = object(r.skin, 'skin');
   if (skin.kind !== 'dots') throw new RecipeError('skin.kind', 'expected dots');
   const p = object(r.palette, 'palette');
+  const tone = parseTone(r.tone);
   const theme = r.theme;
   if (theme !== 'dark' && theme !== 'paper' && theme !== 'auto') {
     throw new RecipeError('theme', 'expected dark, paper or auto');
@@ -182,12 +215,13 @@ export function parseRecipe(json: unknown): Recipe {
   const source = optionalObject(r.source, 'source');
   const name = text(source.name === undefined ? '' : source.name, 'source.name');
   return {
-    ...r, inkshoal: 1, seed, grid: { ...grid, cols, rows }, field, tone: parseTone(r.tone),
+    ...r, inkshoal: 1, seed, grid: { ...grid, cols, rows }, field, tone,
     skin: { ...skin, kind: 'dots', thr: numeric(skin.thr, 'skin.thr', 0, 1),
       dotScale: positive(skin.dotScale, 'skin.dotScale'), alphaCurve: positive(skin.alphaCurve, 'skin.alphaCurve') },
-    palette: { ...p, dark: colors(p.dark, 'dark'), paper: colors(p.paper, 'paper') }, theme,
+    palette: { ...p, dark: colors(p.dark, 'dark', tone), paper: colors(p.paper, 'paper', tone) }, theme,
     hlAmt: numeric(r.hlAmt === undefined ? 0.7 : r.hlAmt, 'hlAmt', 0), texture,
     motion: parseMotion(r.motion),
+    interaction: parseInteraction(r.interaction),
     source: { ...source, name },
   };
 }

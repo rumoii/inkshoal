@@ -1,3 +1,4 @@
+import { enhanceInk } from './enhance';
 import { assemblyProgress, displacement, dripTrail } from './motion';
 import { clamp, TAU } from './rng';
 import type { Scene } from './scene';
@@ -44,5 +45,5 @@ export function sample(scene: Scene, t: number): Frame {
       a[i] = progress;
     }
   }
-  return { cols, rows, V, H, GX, GY, x, y, a };
+  return { cols, rows, V: enhanceInk(V, GX, GY, cols, scene.look), H, GX, GY, x, y, a };
 }

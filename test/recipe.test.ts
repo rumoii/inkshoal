@@ -36,6 +36,19 @@ describe('recipe v1', () => {
       .toMatchObject({ hlAmt: 0, texture: { on: false, amt: 0 }, motion });
   });
 
+  it('fills interaction defaults for both a missing object and missing properties', () => {
+    const defaults = { mode: 'vortex', ripple: true, radius: 16, strength: 1, spring: 4 };
+    expect(parseRecipe(pattern()).interaction).toEqual(defaults);
+    expect(parseRecipe({ ...pattern(), interaction: { ripple: false, strength: 0 } }).interaction)
+      .toEqual({ ...defaults, ripple: false, strength: 0 });
+  });
+
+  it.each(['none', 'repel', 'vortex', 'scatter', 'lens'])('round trips %s interaction settings', mode => {
+    const interaction = { mode, ripple: false, radius: 8.5, strength: 0, spring: 2.5, hint: 'pointer' };
+    const recipe = parseRecipe({ ...pattern(), interaction });
+    expect(parseRecipe(serializeRecipe(recipe)).interaction).toEqual(interaction);
+  });
+
   const base = pattern();
   it.each([
     ['inkshoal', { ...base, inkshoal: 2 }],
@@ -49,6 +62,19 @@ describe('recipe v1', () => {
     ['skin.kind', { ...base, skin: { ...base.skin, kind: 'text' } }],
     ['palette.dark.ink', { ...base, palette: { ...base.palette, dark: { ...base.palette.dark, ink: 'url(x)' } } }],
     ['palette.paper.invert', { ...base, palette: { ...base.palette, paper: { ...base.palette.paper, invert: 'false' } } }],
+    ['palette.paper.tone', { ...base, palette: { ...base.palette, paper: { ...base.palette.paper, tone: null } } }],
+    ['palette.paper.tone.white', { ...base, tone: { black: 0.6 },
+      palette: { ...base.palette, paper: { ...base.palette.paper, tone: { white: 0.5 } } } }],
+    ['palette.dark.dotScale', { ...base, palette: { ...base.palette, dark: { ...base.palette.dark, dotScale: 0 } } }],
+    ['palette.paper.alphaCurve', { ...base, palette: { ...base.palette, paper: { ...base.palette.paper, alphaCurve: 0 } } }],
+    ['palette.paper.detail', { ...base, palette: { ...base.palette, paper: { ...base.palette.paper, detail: -1 } } }],
+    ['palette.dark.edge', { ...base, palette: { ...base.palette, dark: { ...base.palette.dark, edge: '1' } } }],
+    ['interaction', { ...base, interaction: null }],
+    ['interaction.mode', { ...base, interaction: { mode: 'swirl' } }],
+    ['interaction.ripple', { ...base, interaction: { ripple: 1 } }],
+    ['interaction.radius', { ...base, interaction: { radius: 0 } }],
+    ['interaction.strength', { ...base, interaction: { strength: -1 } }],
+    ['interaction.spring', { ...base, interaction: { spring: 0 } }],
     ['theme', { ...base, theme: 'sepia' }],
     ['motion.breath.period', { ...base, motion: { breath: { period: 0 } } }],
     ['motion.sway[0].r1', { ...base, motion: { sway: [{ r0: 0.6, r1: 0.2 }] } }],

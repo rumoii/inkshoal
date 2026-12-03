@@ -15,6 +15,9 @@
 | `skin.kind`、`skin.thr` | 皮肤名和主体墨值门槛，门槛在 `[0, 1]` 内 | `dots`、`0.015` |
 | `skin.dotScale`、`skin.alphaCurve` | 半径倍率和墨值转不透明度的指数，均为正数 | `1`、`0.7` |
 | `palette.dark`、`palette.paper` | 每套色板含 `bg`、`ink`、`hl` 三个 `#RRGGBB` 颜色和布尔值 `invert`。`invert=true` 时原图暗处着墨 | 深色 `#17151c / #ece6f5 / #b49cff`，`invert=false`。纸色 `#ece8df / #1d1a24 / #6b45d6`，`invert=true` |
+| 色板内的 `tone` | 可单独覆盖 `black`、`white`、`gamma`。合并后的范围和黑白场顺序与顶层 `tone` 相同 | 每项沿用顶层 `tone` |
+| 色板内的 `dotScale`、`alphaCurve` | 当前主题的圆点半径倍率和不透明度指数，均为正数 | 各自沿用 `skin` 的同名字段 |
+| 色板内的 `detail`、`edge` | 非负数，分别控制局部对比和轮廓加墨 | 均为 `0` |
 | `theme` | `dark`、`paper` 或 `auto` | `dark` |
 | `hlAmt` | 高光强度，非负数 | `0.7` |
 | `texture.on`、`texture.amt` | 主体门槛以下的隐纹开关和不透明度，浓度在 `[0, 1]` 内 | `true`、`0.12` |
@@ -27,7 +30,7 @@
 
 两种路径的像素高光底值都是 `smooth(0.14, 0.38, SAT) × MASK`。遮罩和高光按网格取算术平均，三个通道最后量化为字节。已有调用可继续传 `opts.tone`，存储的三个通道只取决于素材与列数。
 
-`createScene(recipe, {theme})` 接受 `dark` 或 `paper`。省略选项时使用配方的默认主题，`auto` 在单场景 API 中取 `dark`。解码三个通道后，令 `span = max(0.02, white - black)`。普通色板用 `u = (lum - black) / span`，反相色板用 `u = (white - lum) / span`。场景墨值为 `clamp(u, 0, 1) ** gamma × mask`，Sobel 梯度也从这份墨场计算。高光底值在两个主题间共用。
+`createScene(recipe, {theme})` 接受 `dark` 或 `paper`。省略选项时使用配方的默认主题，`auto` 在单场景 API 中取 `dark`。`scene.look` 保存当前主题实际使用的 `tone`、`dotScale`、`alphaCurve`、`detail`、`edge`。解码三个通道后，令 `span = max(0.02, white - black)`。普通色板用 `u = (lum - black) / span`，反相色板用 `u = (white - lum) / span`。场景墨值为 `clamp(u, 0, 1) ** gamma × mask`，Sobel 梯度也从这份墨场计算。高光底值在两个主题间共用。
 
 ## 动作
 
@@ -42,11 +45,31 @@
 
 序号从零起算，第 `i` 个发射器使用 `seed + 99 + i` 的独立随机流。每滴泪由自己的序号定位随机数，发射时刻和初速度固定。下落距离为 `初速度 × τ + 0.005 × τ²`。每个经过的格子从泪滴离开该格的时刻起，按 `exp(−Δt / 1.3)` 衰减。任意跳转、倒序取帧和重建场景都能复现同一帧。
 
+## 指针交互
+
+可选的 `interaction` 对象供交互式预览读取。`parseRecipe` 在省略整个对象或其中任意一项时补上相应默认值。静态采样只依赖场景和时间。
+
+| 字段 | 含义 | 默认值 |
+| --- | --- | --- |
+| `mode` | 指针模式，取 `none`、`repel`、`vortex`、`scatter` 或 `lens` | `vortex` |
+| `ripple` | 点击是否产生涟漪，布尔值 | `true` |
+| `radius` | 作用半径，以格为单位，正数 | `16` |
+| `strength` | 作用强度，非负数 | `1` |
+| `spring` | 弹簧回弹参数，正数 | `4` |
+
 ## 读取与导出
 
 `parseRecipe` 接受 JSON 文本或已解析的对象。错误抛出 `RecipeError`，消息包含字段路径，例如 `motion.drip[0].u`，根路径为 `$`。缺少的 `tone` 参数、色板 `invert`、动作项、`texture`、`hlAmt` 和 `source` 使用默认值。读取没有来源名的 v1 文件时，`source.name` 取空字符串。各层未知字段参与往返保存。`serializeRecipe` 输出两空格缩进的 JSON。
 
+`ingest --patch <file.json>` 将一个 JSON 对象合入生成的配方。同时传入 `--motion` 时先应用动作文件，再应用补丁，与参数书写顺序无关。嵌套对象按键合并，数组整体替换，例如 `{"motion":{"drip":[]}}` 会清空全部泪滴发射器。合并结果通过 `parseRecipe` 校验后才写入输出文件。
+
+```sh
+inkshoal ingest fixtures/nun-d01-512.jpg -o out/nun.recipe.json --motion fixtures/nun.motion.json --patch fixtures/nun.patch.json
+```
+
 `sample(scene, t)` 返回独立的 `Float32Array`。`V`、`H` 是当前帧的墨值与高光，`GX`、`GY` 是梯度。`x`、`y` 是以格为单位的中心，`a` 是组装进度。负时间按 `0` 处理。组装最晚在 `dur + spread` 完成，`stillTime(recipe)` 取此后 `1/60` 秒，供静态导出和减少动效使用。
+
+当 `detail` 或 `edge` 大于零时，先对当前帧的 `V` 横向、纵向各取一次半径为 2 的均值，得到 5 × 5 模糊值 `blur`。边界按实际覆盖的格数取平均。对每个 `V > 0.003` 的格子，令 `g = min(1, hypot(GX, GY) × 0.5)`，将墨值更新为 `clamp(V + detail × (V − blur) + edge × g², 0, 1)`。两项均为零时直接返回原墨值。
 
 `dots` 返回 `n` 个圆心、格子半径 `r`、最终不透明度 `a` 和高光标志 `hl`。`toSVG` 默认每格 6 像素、绘制背景，`background: false` 可导出透明底。像素半径至少为 0.35，圆弧坐标保留到十分之一像素。相同颜色和透明度档位的圆共用一条路径，每个主题最多 28 条。
 
@@ -69,7 +92,7 @@ const adaptive = toSVG(recipe, t, { theme: 'auto' });
 
 ### 终端文本
 
-`toText(scene, frame, {mode})` 返回固定宽度的多行字符串，每行均为 `scene.cols` 个字符，以 `\n` 分隔，保留末列空白。`render -o image.txt` 默认选择 `braille`。每个 U+2800–U+28FF 字符覆盖已定调墨场 `Tf` 的 2 × 4 个采样点，使用 4 × 4 Bayer 有序抖动，输出 `ceil(fh / 4)` 行。底部不足四行的点保持空白。此模式取场景的静态墨场。
+`toText(scene, frame, {mode})` 返回固定宽度的多行字符串，每行均为 `scene.cols` 个字符，以 `\n` 分隔，保留末列空白。`render -o image.txt` 默认选择 `braille`。每个 U+2800–U+28FF 字符覆盖已定调墨场 `Tf` 的 2 × 4 个采样点。此模式在静态墨场的采样网格上应用同一增强公式，再用 4 × 4 Bayer 有序抖动，输出 `ceil(fh / 4)` 行。底部不足四行的点保持空白。
 
 `--text ascii` 从当前采样帧的 `V` 取墨值，用亮度坡上的一个 ASCII 字符表示一格。纵向每两格取均值，剩余的单行单独取样，输出 `ceil(rows / 2)` 行，以补偿终端字符约 1∶2 的宽高比。两种模式都按所选场景定调，`--theme paper` 默认取暗部着墨。TXT 的 `auto` 使用深色场景。
 

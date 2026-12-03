@@ -9,8 +9,14 @@ export function createScene(recipe: Recipe, opts: { theme?: SceneTheme } = {}) {
   const { cols, rows } = recipe.grid, n = cols * rows;
   const { w: fw, h: fh } = recipe.field;
   const theme = opts.theme ?? (recipe.theme === 'auto' ? 'dark' : recipe.theme);
-  const { black, white, gamma } = recipe.tone, span = Math.max(0.02, white - black);
-  const invert = recipe.palette[theme].invert;
+  const palette = recipe.palette[theme];
+  const look = {
+    tone: { ...recipe.tone, ...palette.tone },
+    dotScale: palette.dotScale ?? recipe.skin.dotScale, alphaCurve: palette.alphaCurve ?? recipe.skin.alphaCurve,
+    detail: palette.detail ?? 0, edge: palette.edge ?? 0,
+  };
+  const { black, white, gamma } = look.tone, span = Math.max(0.02, white - black);
+  const { invert } = palette;
   const lum = decodeChannel(recipe.field.lum), mask = decodeChannel(recipe.field.mask);
   const Tf = lum.map((value, i) => {
     const adjusted = (invert ? white - value : value - black) / span;
@@ -32,5 +38,5 @@ export function createScene(recipe: Recipe, opts: { theme?: SceneTheme } = {}) {
     tex[i] = grain > 0.55 ? (grain - 0.55) / 0.45 : 0;
   }
   const emitters = recipe.motion.drip.map((d, i) => prepareEmitter(d, recipe.seed, i));
-  return { recipe, theme, cols, rows, fw, fh, Tf, Hf, ...gradients, dth, tex, offX, offY, delay, emitters };
+  return { recipe, theme, look, cols, rows, fw, fh, Tf, Hf, ...gradients, dth, tex, offX, offY, delay, emitters };
 }

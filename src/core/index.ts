@@ -9,6 +9,7 @@ export { toSVG } from './export/svg';
 export { toText } from './export/text';
 
 export type { Recipe, RecipeField, Tone, SceneTheme, Theme, Colors, Motion, Breath, Sway, Drip, Assemble } from './recipe';
+export type { Interaction, InteractionMode } from './recipe';
 export type { ImageRGBA } from './field';
 export type { Scene } from './scene';
 export type { Frame } from './frame';
