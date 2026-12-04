@@ -43,6 +43,27 @@ it('requires a recipe and time when switching away from already sampled geometry
   expect(() => toSVG(scene, list, { theme: 'paper' })).toThrow('toSVG(recipe, t, opts)');
 });
 
+it.each([
+  [60, 60, 'contain', 5, 0, 10], [60, 60, 'cover', 7.5, -15, 0],
+  [120, 40, 'contain', 5, 30, 0], [120, 40, 'cover', 10, 0, -20],
+] as const)('centers %ix%i %s with uniform cells', (width, height, fit, cell, dx, dy) => {
+  const point = { n: 1, x: Float32Array.of(2), y: Float32Array.of(3), r: Float32Array.of(0.4),
+    a: Float32Array.of(1), hl: Uint8Array.of(0) };
+  const size = { width, height };
+  const svg = toSVG(scene, point, { size, fit });
+  expect(svg).toContain(`width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"`);
+  expect(svg).toContain('<rect width="100%" height="100%"');
+  const circle = svg.match(/d="M([-\d.]+) ([-\d.]+)a([\d.]+)/)!;
+  const [x, y, radius] = circle.slice(1).map(Number);
+  expect([x - radius, y, radius]).toEqual([dx + 2 * cell, dy + 3 * cell, 0.4 * cell]);
+  if (fit === 'contain') expect(toSVG(scene, point, { size })).toBe(svg);
+  const paths = (s: string) => s.match(/<path [^>]+>/g) ?? [];
+  const adaptive = toSVG(recipe, 0.9, { size, fit, theme: 'auto' });
+  const layers = (['dark', 'paper'] as const).flatMap(theme => paths(toSVG(recipe, 0.9, { size, fit, theme })));
+  expect(paths(adaptive)).toEqual(layers);
+  expect(adaptive.match(/<rect /g)).toHaveLength(2);
+});
+
 it('preserves transparent, translucent and opaque SVG pixels as straight RGBA at ingest resolution', async () => {
   const img = await svgToRGBA(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2">
     <circle cx="2" cy="1" r=".5" fill="red"/>

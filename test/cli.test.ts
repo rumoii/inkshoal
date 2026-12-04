@@ -6,14 +6,16 @@ import { runInNewContext } from 'node:vm';
 import { buildSync } from 'esbuild';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { svgToPNG } from '../src/cli/raster';
-import { createScene, parseRecipe, sample, stillTime } from '../src/core';
+import { decodeImage } from '../src/cli/ffmpeg';
+import { createScene, parseRecipe, sample, stillTime, toSVG } from '../src/core';
 import { pattern } from './pattern';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 let script: string, dir: string;
 const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 'missing.json',
   'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt',
-  'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json'];
+  'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json',
+  'rebuilt.json', 'transparent.json', 'transparent.png', 'adaptive.svg', 'layout.json', 'layout.png'];
 
 beforeAll(() => {
   // Run the current entry point even on a fresh checkout before pnpm build.
@@ -87,7 +89,9 @@ it('ingests transparent SVG and renders SVG and PNG entirely through the CLI wit
   const r = parseRecipe(readFileSync(recipe, 'utf8'));
   expect(r).toMatchObject({ seed: 27, grid: { cols: 12, rows: 6 },
     tone: { black: 0.12, white: 0.88, gamma: 1.5 },
-    motion: { sway: [], drip: [] } });
+    controls: true, theme: 'dark',
+    interaction: { mode: 'none', ripple: false, radius: 14, strength: 1, spring: 6 },
+    motion: { sway: [], drip: [], breath: { amp: 0 }, assemble: { dur: 0, spread: 0 } } });
   expect(r.source).toEqual({ name: 'input.svg' });
   const lum = Buffer.from(r.field.lum, 'base64'), mask = Buffer.from(r.field.mask, 'base64');
   expect([lum[0], mask[0], lum[6 * 24 + 12], mask[6 * 24 + 12]]).toEqual([0, 0, 0, 255]);
@@ -101,13 +105,25 @@ it('ingests transparent SVG and renders SVG and PNG entirely through the CLI wit
   expect(start.stderr).toBe('');
   const text = readFileSync(svg, 'utf8');
   expect(text).toContain('prefers-color-scheme');
-  expect(text).not.toContain('<path');
+  expect(text).toContain('<path');
+  expect(cli('render', recipe, '-o', svg, '--theme', 'auto', '--motion-preset', 'assemble', '--t', '0').status).toBe(0);
+  expect(readFileSync(svg, 'utf8')).not.toContain('<path');
 });
 
 it('rejects the removed ingest --invert flag', () => {
   const result = cli('ingest', 'fixtures/nun-d01-512.jpg', '-o', join(dir, 'missing.json'), '--invert');
   expect(result.status).toBe(1);
   expect(result.stderr).toMatch(/unknown option.*--invert/i);
+});
+
+it('rebuilds the archived nun recipe byte for byte', () => {
+  const out = join(dir, 'rebuilt.json');
+  const r = spawnSync(process.execPath, [script, 'ingest', 'fixtures/nun-d01-512.jpg', '-o', out,
+    '--motion', 'fixtures/nun.motion.json', '--motion-preset', 'breathe,assemble', '--patch', 'fixtures/nun.patch.json'],
+    { cwd: root, encoding: 'utf8', windowsHide: true });
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+  expect(readFileSync(out).equals(readFileSync(join(root, 'fixtures/nun.recipe.json')))).toBe(true);
 });
 
 it('deep merges a patch after motion, replaces arrays, and validates before writing', () => {
@@ -129,13 +145,35 @@ it('deep merges a patch after motion, replaces arrays, and validates before writ
   expect(recipe.motion).toMatchObject({ breath: { amp: 0.5, period: 7 }, drip: [], sway: [{ amp: 4, r0: 0.17 }] });
   expect(recipe.motion.sway).toHaveLength(1);
 
+  writeFileSync(patch, JSON.stringify({ motion: { breath: { period: 9 } }, interaction: { strength: 0.25 },
+    controls: true, theme: 'dark' }));
+  const configured = cli(...args, '--motion-preset', 'breathe-slow,assemble', '--controls', 'off',
+    '--interact-strength', 'strong', '--interact', 'scatter', '--ink', '#fedcba', '--theme', 'paper');
+  expect(configured.stderr).toBe('');
+  expect(configured.status).toBe(0);
+  const configuredFile = readFileSync(out, 'utf8');
+  expect(JSON.parse(configuredFile)).toMatchObject({
+    controls: true, theme: 'dark', palette: { paper: { ink: '#fedcba' } },
+    motion: { breath: { amp: 1, period: 9 }, assemble: { dur: 1.6 }, sway: [{ amp: 2 }, { amp: 3 }] },
+    interaction: { mode: 'scatter', radius: 18, strength: 0.25, spring: 2.5, ripple: false },
+  });
+
   for (const [bad, path] of [['{"motion":{"breath":{"period":0}}}', 'motion.breath.period'], ['[]', '--patch']]) {
     writeFileSync(patch, bad);
     const rejected = cli(...args);
     expect(rejected.status).toBe(1);
     expect(rejected.stderr).toContain(path);
-    expect(readFileSync(out, 'utf8')).toBe(saved);
+    expect(readFileSync(out, 'utf8')).toBe(configuredFile);
   }
+
+  writeFileSync(motion, '{"breath":{"period":0}}');
+  writeFileSync(patch, '{"motion":{"breath":{"period":23}}}');
+  const repaired = cli(...args, '--controls', 'on', '--ripple');
+  expect(repaired.stderr).toBe('');
+  expect(repaired.status).toBe(0);
+  expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject({
+    controls: true, motion: { breath: { amp: 0, period: 23 } }, interaction: { mode: 'none', ripple: true },
+  });
 });
 
 it('skips the web build with exactly one line when the page sources are absent', () => {
@@ -201,6 +239,20 @@ it('bundles the fixture page, escapes titles, and round trips inert recipe data 
     expect(alt).toContain('<title>R&amp;D</title>');
     expect(JSON.parse(alt.match(/type="application\/json">([\s\S]*?)<\/script>/)![1]))
       .toMatchObject({ grid: { cols: 6, rows: 4 }, theme: 'paper' });
+    const source = readFileSync(input);
+    const patch = join(dir, 'patch.json');
+    writeFileSync(patch, JSON.stringify({ theme: 'auto', motion: { breath: { period: 19 } } }));
+    const edited = cli('render', input, '-o', out, '--patch', patch, '--interact-strength', 'gentle',
+      '--motion-preset', 'breathe-subtle', '--interact', 'lens', '--no-ripple', '--theme', 'paper',
+      '--ink', '#998877', '--bg', '#112233', '--hl', '#abcdef', '--dot-size', 'large', '--texture', 'off', '--controls', 'off');
+    expect(edited.stderr).toBe('');
+    expect(edited.status).toBe(0);
+    const embedded = readFileSync(out, 'utf8').match(/type="application\/json">([\s\S]*?)<\/script>/)![1];
+    expect(JSON.parse(embedded)).toMatchObject({ theme: 'auto', controls: false,
+      palette: { paper: { ink: '#998877', bg: '#112233', hl: '#abcdef' } }, skin: { dotScale: 1.3 },
+      texture: { on: false }, motion: { breath: { amp: 0.5, period: 19 } },
+      interaction: { mode: 'lens', ripple: false, radius: 16, strength: 0.5, spring: 6 } });
+    expect(readFileSync(input)).toEqual(source);
     writeFileSync(input, JSON.stringify(pattern()));
     expect(cli('render', input, '-o', out).status).toBe(0);
     expect(readFileSync(out, 'utf8')).toContain('<title>inkshoal</title>');
@@ -220,5 +272,118 @@ it('renders fixed-width text and rejects invalid modes or upscaling before overw
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/text|cols/i);
     expect(readFileSync(out, 'utf8')).toBe(braille);
+  }
+});
+
+it('exports only foreground dots to a transparent PNG and both layers of an adaptive SVG', async () => {
+  const input = join(dir, 'transparent.json'), png = join(dir, 'transparent.png'), svg = join(dir, 'adaptive.svg');
+  const recipe = parseRecipe({ ...pattern(24, 16), texture: { on: true, amt: 1 } });
+  writeFileSync(input, JSON.stringify(recipe));
+  const t = stillTime(recipe);
+  const clean = { ...recipe, texture: { ...recipe.texture, on: false } };
+  const opts = { cellPx: 4, background: false };
+  const foreground = toSVG(clean, t, opts);
+  expect(toSVG(recipe, t, opts)).not.toBe(foreground);
+  const r = cli('render', input, '-o', png, '--size', '96x64', '--fit', 'cover', '--transparent');
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+  const image = decodeImage(png);
+  expect([image.w, image.h]).toEqual([96, 64]);
+  const alpha = (x: number, y: number) => image.data[(y * image.w + x) * 4 + 3];
+  expect([alpha(0, 0), alpha(95, 0), alpha(0, 63), alpha(95, 63)]).toEqual([0, 0, 0, 0]);
+  expect(image.data.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
+  expect(readFileSync(png).equals(Buffer.from(await svgToPNG(foreground)))).toBe(true);
+  const adaptive = cli('render', input, '-o', svg, '--size', '96x64', '--theme', 'auto', '--transparent');
+  expect(adaptive.stderr).toBe('');
+  expect(adaptive.status).toBe(0);
+  const result = readFileSync(svg, 'utf8');
+  expect(result).not.toContain('<rect');
+  const paths = (s: string) => s.match(/<path [^>]+>/g);
+  expect(paths(result)).toEqual(paths(toSVG(clean, t, { ...opts, theme: 'auto' })));
+});
+
+it('fills the PNG canvas with background and crops the outer column in cover', () => {
+  const input = join(dir, 'layout.json'), png = join(dir, 'layout.png');
+  const r = pattern(4, 2), { w, h } = r.field;
+  // The left column and the cell immediately to its upper right contain ink.
+  const mask = Buffer.alloc(w * h);
+  for (let y = 0; y < h; y++) mask.fill(255, y * w, y * w + (y < 2 ? 4 : 2));
+  writeFileSync(input, JSON.stringify({ ...r, texture: { on: false }, field: { ...r.field,
+    mask: mask.toString('base64'), lum: Buffer.alloc(w * h, 255).toString('base64') } }));
+  const background = [32, 64, 96, 255];
+  for (const fit of ['contain', 'cover']) {
+    const result = cli('render', input, '-o', png, '--size', '80x80', '--fit', fit, '--motion-preset', 'still',
+      '--bg', '#204060', '--ink', '#ffffff');
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const { w, h, data } = decodeImage(png);
+    expect([w, h]).toEqual([80, 80]);
+    const pixel = (x: number, y: number) => [...data.slice(4 * (y * w + x), 4 * (y * w + x + 1))];
+    if (fit === 'contain') {
+      expect(pixel(20, 5)).toEqual(background);
+      expect(pixel(10, 50)[0]).toBeGreaterThan(200);
+    } else {
+      expect(pixel(20, 5)[0]).toBeGreaterThan(200);
+      expect(pixel(10, 50)).toEqual(background);
+    }
+  }
+});
+
+it('preserves the input when the export path names the recipe itself', () => {
+  const input = join(dir, 'frame.svg'), original = JSON.stringify(pattern());
+  writeFileSync(input, original);
+  const r = cli('render', input, '-o', input);
+  expect(r.status).toBe(1);
+  expect(r.stderr).toMatch(/-o:.*different/);
+  expect(readFileSync(input, 'utf8')).toBe(original);
+});
+
+it.each([
+  ['html', ['--transparent'], '--transparent'], ['txt', ['--transparent'], '--transparent'],
+  ['html', ['--size', '80x80'], '--size'], ['txt', ['--fit', 'contain'], '--fit'],
+  ['svg', ['--size', '15x0'], '--size'], ['png', ['--size', '2.5x4'], '--size'],
+  ['svg', ['--size', '24x16', '--cell-px', '3'], '--cell-px'],
+  ['svg', ['--fit', 'cover'], '--size'], ['png', ['--size', '24x16', '--fit', 'stretch'], '--fit'],
+  ['svg', ['--theme', 'auto', '--ink', '#ffffff'], '--patch'], ['svg', ['--hl', '#abc'], '--hl'],
+  ['svg', ['--motion-preset', 'still,assemble'], '--motion-preset'],
+  ['svg', ['--motion-preset', 'breathe,breathe-slow'], '--motion-preset'],
+  ['svg', ['--ripple', '--no-ripple'], '--no-ripple'],
+  ['svg', ['--interact-strength', 'high'], 'gentle'], ['png', ['--texture', 'true'], 'on'],
+] as const)('rejects %s export with %j on one line', (ext, args, hint) => {
+  const out = join(dir, 'invalid.' + ext);
+  const r = cli('render', 'fixtures/nun.recipe.json', '-o', out, ...args);
+  expect(r.status).toBe(1);
+  expect(r.stderr.trim().split(/\r?\n/)).toHaveLength(1);
+  expect(r.stderr).toContain(hint);
+  expect(r.stderr).not.toMatch(/unknown option/i);
+  expect(existsSync(out)).toBe(false);
+});
+
+it('lists the same four groups, words and Chinese descriptions in options and options --json', () => {
+  const json = cli('options', '--json'), plain = cli('options');
+  expect(json.stderr).toBe('');
+  expect(plain.stderr).toBe('');
+  expect(json.status).toBe(0);
+  expect(plain.status).toBe(0);
+  const groups = JSON.parse(json.stdout);
+  expect(Object.keys(groups)).toEqual(['动效', '交互', '外观', '导出']);
+  const expected = {
+    '--motion-preset': ['still', 'breathe', 'breathe-slow', 'breathe-subtle', 'assemble'],
+    '--interact': ['none', 'vortex', 'repel', 'scatter', 'lens'], '--interact-strength': ['gentle', 'normal', 'strong'],
+    '--dot-size': ['small', 'normal', 'large'], '--theme': ['dark', 'paper', 'auto'], '--fit': ['contain', 'cover'],
+    '--texture': ['on', 'off'], '--controls': ['on', 'off'], '--ripple': [], '--no-ripple': [],
+    '--ink': [], '--bg': [], '--hl': [], '--transparent': [], '--size': [], '--patch': [],
+  };
+  const entries = Object.assign({}, ...Object.values(groups));
+  for (const [flag, words] of Object.entries(expected)) {
+    const entry = entries[flag];
+    expect(entry.description).toMatch(/\p{Script=Han}/u);
+    expect(plain.stdout).toContain(flag);
+    expect(plain.stdout).toContain(entry.description);
+    for (const word of words) {
+      expect(entry.values[word]).toMatch(/\p{Script=Han}/u);
+      expect(plain.stdout).toContain(word);
+      expect(plain.stdout).toContain(entry.values[word]);
+    }
   }
 });

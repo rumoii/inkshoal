@@ -21,7 +21,7 @@ describe('recipe v1', () => {
   it('fills optional defaults and keeps explicit zeroes and empty lists', () => {
     const defaults = parseRecipe(pattern());
     expect(defaults).toMatchObject({
-      hlAmt: 0.7, texture: { on: true, amt: 0.12 },
+      controls: true, hlAmt: 0.7, texture: { on: true, amt: 0.12 },
       tone: { black: 0.06, white: 0.9, gamma: 1.2 },
       palette: { dark: { invert: false }, paper: { invert: true } },
       motion: {
@@ -41,6 +41,12 @@ describe('recipe v1', () => {
     expect(parseRecipe(pattern()).interaction).toEqual(defaults);
     expect(parseRecipe({ ...pattern(), interaction: { ripple: false, strength: 0 } }).interaction)
       .toEqual({ ...defaults, ripple: false, strength: 0 });
+  });
+
+  it.each([true, false])('round trips explicit controls=%s', controls => {
+    const saved = serializeRecipe(parseRecipe({ ...pattern(), controls }));
+    expect(JSON.parse(saved).controls).toBe(controls);
+    expect(parseRecipe(saved).controls).toBe(controls);
   });
 
   it.each(['none', 'repel', 'vortex', 'scatter', 'lens'])('round trips %s interaction settings', mode => {
@@ -70,6 +76,8 @@ describe('recipe v1', () => {
     ['palette.paper.detail', { ...base, palette: { ...base.palette, paper: { ...base.palette.paper, detail: -1 } } }],
     ['palette.dark.edge', { ...base, palette: { ...base.palette, dark: { ...base.palette.dark, edge: '1' } } }],
     ['interaction', { ...base, interaction: null }],
+    ['controls', { ...base, controls: 'off' }],
+    ['controls', { ...base, controls: null }],
     ['interaction.mode', { ...base, interaction: { mode: 'swirl' } }],
     ['interaction.ripple', { ...base, interaction: { ripple: 1 } }],
     ['interaction.radius', { ...base, interaction: { radius: 0 } }],

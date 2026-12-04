@@ -1,12 +1,33 @@
 import { sample } from '../frame';
+import { fits, selectWord } from '../presets';
 import type { Recipe, SceneTheme, Theme } from '../recipe';
 import { createScene, type Scene } from '../scene';
 import { dots, type DotList } from '../skins/dots';
 
-export type SVGOptions<T extends Theme = Theme> = { theme?: T; cellPx?: number; background?: boolean };
+export type SVGOptions<T extends Theme = Theme> = {
+  theme?: T; cellPx?: number; background?: boolean;
+  size?: { width: number; height: number }; fit?: keyof typeof fits;
+};
 const LEVELS = 14;
 
-function dotLayer(scene: Scene, list: DotList, cell: number, background: boolean): string {
+function layout({ cols, rows }: Recipe['grid'], opts: SVGOptions) {
+  if (opts.size === undefined) {
+    if (opts.fit !== undefined) throw new RangeError('--fit: supply --size WIDTHxHEIGHT');
+    const cell = opts.cellPx ?? 6;
+    if (!Number.isFinite(cell) || cell <= 0) throw new RangeError('--cell-px (cellPx): expected positive pixels per cell');
+    return { cell, width: cols * cell, height: rows * cell, dx: 0, dy: 0 };
+  }
+  if (opts.cellPx !== undefined) throw new RangeError('--size / --cell-px: choose one');
+  const { width, height } = opts.size;
+  if (![width, height].every(n => Number.isSafeInteger(n) && n > 0)) {
+    throw new RangeError('--size: use positive integer pixels, for example 512x512');
+  }
+  const fit = selectWord(fits, opts.fit ?? 'contain', '--fit');
+  const cell = (fit === 'cover' ? Math.max : Math.min)(width / cols, height / rows);
+  return { cell, width, height, dx: (width - cols * cell) / 2, dy: (height - rows * cell) / 2 };
+}
+
+function dotLayer(scene: Scene, list: DotList, { cell, dx, dy }: ReturnType<typeof layout>, background: boolean): string {
   const palette = scene.recipe.palette[scene.theme], lines: string[] = [];
   if (background) lines.push(`<rect width="100%" height="100%" fill="${palette.bg}"/>`);
 
@@ -17,8 +38,8 @@ function dotLayer(scene: Scene, list: DotList, cell: number, background: boolean
     // Quantize a single radius so both half-circles meet after rounding.
     const radius10 = Math.round(Math.max(0.35, list.r[i] * cell) * 10);
     const radius = radius10 / 10, diameter = radius10 / 5;
-    const x = (Math.round(list.x[i] * cell * 10) + radius10) / 10;
-    const y = Math.round(list.y[i] * cell * 10) / 10;
+    const x = (Math.round((dx + list.x[i] * cell) * 10) + radius10) / 10;
+    const y = Math.round((dy + list.y[i] * cell) * 10) / 10;
     path.push(`M${x} ${y}a${radius} ${radius} 0 1 0-${diameter} 0a${radius} ${radius} 0 1 0 ${diameter} 0z`);
   }
   for (let k = 0; k < buckets.length; k++) {
@@ -37,14 +58,13 @@ const mediaStyle = '<style>\n'
 export function toSVG(recipe: Recipe, t: number, opts?: SVGOptions): string;
 export function toSVG(scene: Scene, list: DotList, opts?: SVGOptions<SceneTheme>): string;
 export function toSVG(input: Recipe | Scene, timeOrDots: number | DotList, opts: SVGOptions = {}): string {
-  const cell = opts.cellPx ?? 6, background = opts.background !== false;
-  if (!Number.isFinite(cell) || cell <= 0) throw new RangeError('cellPx: expected positive pixels per cell');
+  const canvas = layout('inkshoal' in input ? input.grid : input, opts), background = opts.background !== false;
   let body: string;
   if ('inkshoal' in input) {
     if (typeof timeOrDots !== 'number') throw new TypeError('toSVG(recipe, t) requires a time in seconds');
     const layer = (theme: SceneTheme) => {
       const scene = createScene(input, { theme });
-      return dotLayer(scene, dots(scene, sample(scene, timeOrDots)), cell, background);
+      return dotLayer(scene, dots(scene, sample(scene, timeOrDots)), canvas, background);
     };
     const theme = opts.theme ?? input.theme;
     body = theme === 'auto' ? [
@@ -57,9 +77,9 @@ export function toSVG(input: Recipe | Scene, timeOrDots: number | DotList, opts:
     if (opts.theme !== undefined && opts.theme !== input.theme) {
       throw new RangeError('theme: use toSVG(recipe, t, opts) to sample a different theme');
     }
-    body = dotLayer(input, timeOrDots, cell, background);
+    body = dotLayer(input, timeOrDots, canvas, background);
   }
-  const { cols, rows } = 'inkshoal' in input ? input.grid : input;
-  const width = cols * cell, height = rows * cell;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n${body}\n</svg>`;
+  const { width, height } = canvas;
+  const clip = opts.fit === 'cover' ? ' overflow="hidden"' : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"${clip}>\n${body}\n</svg>`;
 }

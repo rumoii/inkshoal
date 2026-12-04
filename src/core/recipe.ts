@@ -1,3 +1,5 @@
+import { dotSizes, interactionPresets, motionPresets } from './presets';
+
 export type SceneTheme = 'dark' | 'paper';
 export type Theme = SceneTheme | 'auto';
 export type Tone = { black: number; white: number; gamma: number };
@@ -6,8 +8,7 @@ export type Colors = {
   bg: string; ink: string; hl: string; invert: boolean;
   tone?: Partial<Tone>; dotScale?: number; alphaCurve?: number; detail?: number; edge?: number;
 };
-const INTERACTION_MODES = ['none', 'repel', 'vortex', 'scatter', 'lens'] as const;
-export type InteractionMode = typeof INTERACTION_MODES[number];
+export type InteractionMode = keyof typeof interactionPresets;
 export type Interaction = { mode: InteractionMode; ripple: boolean; radius: number; strength: number; spring: number };
 export type Breath = { amp: number; period: number; cx: number; cy: number; liftV0: number; liftV1: number };
 export type Sway = { amp: number; cx: number; r0: number; r1: number; v0: number; v1: number };
@@ -24,6 +25,7 @@ export interface Recipe {
   skin: { kind: 'dots'; thr: number; dotScale: number; alphaCurve: number };
   palette: { dark: Colors; paper: Colors };
   theme: Theme;
+  controls?: boolean;
   hlAmt: number;
   texture: { on: boolean; amt: number };
   motion: Motion;
@@ -32,12 +34,14 @@ export interface Recipe {
 }
 
 export const DEFAULT_TONE: Tone = { black: 0.06, white: 0.9, gamma: 1.2 };
-export const DEFAULT_SKIN: Recipe['skin'] = { kind: 'dots', thr: 0.015, dotScale: 1, alphaCurve: 0.7 };
+export const DEFAULT_SKIN: Recipe['skin'] = { kind: 'dots', thr: 0.015, dotScale: dotSizes.normal.value, alphaCurve: 0.7 };
+export const DEFAULT_HL_AMT = 0.7;
+export const DEFAULT_TEXTURE = { on: true, amt: 0.12 };
 export const DEFAULT_PALETTE = {
   dark: { bg: '#17151c', ink: '#ece6f5', hl: '#b49cff', invert: false },
   paper: { bg: '#ece8df', ink: '#1d1a24', hl: '#6b45d6', invert: true },
 };
-const DEFAULT_INTERACTION: Interaction = { mode: 'vortex', ripple: true, radius: 16, strength: 1, spring: 4 };
+const DEFAULT_INTERACTION: Interaction = { mode: 'vortex', ripple: true, ...interactionPresets.vortex.value };
 
 export class RecipeError extends Error {
   constructor(path: string, reason: string) {
@@ -108,7 +112,7 @@ function list<T>(value: unknown, path: string, read: (item: unknown, path: strin
 
 function parseMotion(input: unknown): Motion {
   const m = optionalObject(input, 'motion');
-  const b = { amp: 1, period: 10, cx: 0.5, cy: 0.42, liftV0: 0.6, liftV1: 0.97,
+  const b = { ...motionPresets.breathe.value.breath, cx: 0.5, cy: 0.42, liftV0: 0.6, liftV1: 0.97,
     ...optionalObject(m.breath, 'motion.breath') };
   numeric(b.amp, 'motion.breath.amp', 0);
   positive(b.period, 'motion.breath.period');
@@ -132,7 +136,7 @@ function parseMotion(input: unknown): Motion {
     numeric(d.rate, path + '.rate', 0);
     return { ...d, u, v };
   });
-  const assemble = { dur: 1.6, spread: 0.55, ...optionalObject(m.assemble, 'motion.assemble') };
+  const assemble = { ...motionPresets.assemble.value.assemble, ...optionalObject(m.assemble, 'motion.assemble') };
   numeric(assemble.dur, 'motion.assemble.dur', 0);
   numeric(assemble.spread, 'motion.assemble.spread', 0);
   return { ...m, breath: b, sway, drip, assemble };
@@ -140,8 +144,8 @@ function parseMotion(input: unknown): Motion {
 
 function parseInteraction(input: unknown): Interaction {
   const settings = { ...DEFAULT_INTERACTION, ...optionalObject(input, 'interaction') };
-  if (!INTERACTION_MODES.includes(settings.mode)) {
-    throw new RecipeError('interaction.mode', 'expected one of ' + INTERACTION_MODES.join(', '));
+  if (typeof settings.mode !== 'string' || !Object.hasOwn(interactionPresets, settings.mode)) {
+    throw new RecipeError('interaction.mode', 'expected one of ' + Object.keys(interactionPresets).join(', '));
   }
   boolean(settings.ripple, 'interaction.ripple');
   positive(settings.radius, 'interaction.radius');
@@ -209,7 +213,7 @@ export function parseRecipe(json: unknown): Recipe {
   if (theme !== 'dark' && theme !== 'paper' && theme !== 'auto') {
     throw new RecipeError('theme', 'expected dark, paper or auto');
   }
-  const texture = { on: true, amt: 0.12, ...optionalObject(r.texture, 'texture') };
+  const texture = { ...DEFAULT_TEXTURE, ...optionalObject(r.texture, 'texture') };
   boolean(texture.on, 'texture.on');
   numeric(texture.amt, 'texture.amt', 0, 1);
   const source = optionalObject(r.source, 'source');
@@ -219,10 +223,11 @@ export function parseRecipe(json: unknown): Recipe {
     skin: { ...skin, kind: 'dots', thr: numeric(skin.thr, 'skin.thr', 0, 1),
       dotScale: positive(skin.dotScale, 'skin.dotScale'), alphaCurve: positive(skin.alphaCurve, 'skin.alphaCurve') },
     palette: { ...p, dark: colors(p.dark, 'dark', tone), paper: colors(p.paper, 'paper', tone) }, theme,
-    hlAmt: numeric(r.hlAmt === undefined ? 0.7 : r.hlAmt, 'hlAmt', 0), texture,
+    hlAmt: numeric(r.hlAmt === undefined ? DEFAULT_HL_AMT : r.hlAmt, 'hlAmt', 0), texture,
     motion: parseMotion(r.motion),
     interaction: parseInteraction(r.interaction),
     source: { ...source, name },
+    controls: r.controls === undefined ? true : boolean(r.controls, 'controls'),
   };
 }
 
