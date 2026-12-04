@@ -20,6 +20,25 @@ function easeInOut(p: number): number {
   return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
 }
 
+function isMotionStatic(recipe: Recipe): boolean {
+  const { breath, sway, drip, assemble } = recipe.motion;
+  return (
+    breath.amp === 0 &&
+    sway.length === 0 &&
+    !drip.some((item) => item.rate > 0) &&
+    assemble.dur + assemble.spread === 0
+  );
+}
+
+function isInteractionNone(recipe: Recipe): boolean {
+  return recipe.interaction.mode === 'none' && recipe.interaction.ripple === false;
+}
+
+function hasControls(recipe: Recipe): boolean {
+  const value = (recipe as unknown as Record<string, unknown>).controls;
+  return typeof value === 'boolean' ? value : true;
+}
+
 function readRecipe(): Recipe {
   const el = document.getElementById('inkshoal-recipe');
   if (!el) throw new Error('Missing #inkshoal-recipe script element');
@@ -47,10 +66,28 @@ function main(): void {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return;
 
+  const motionStatic = isMotionStatic(recipe);
+  const noInteraction = isInteractionNone(recipe);
+  const controlsVisible = hasControls(recipe);
+
   const hud = document.getElementById('hud');
-  const btnTheme = document.getElementById('btn-theme') as HTMLButtonElement | null;
-  const btnPlay = document.getElementById('btn-play') as HTMLButtonElement | null;
-  const btnReplay = document.getElementById('btn-replay') as HTMLButtonElement | null;
+  let btnTheme: HTMLButtonElement | null = null;
+  let btnPlay: HTMLButtonElement | null = null;
+  let btnReplay: HTMLButtonElement | null = null;
+
+  if (!controlsVisible) {
+    hud?.remove();
+  } else {
+    btnTheme = document.getElementById('btn-theme') as HTMLButtonElement | null;
+    btnPlay = document.getElementById('btn-play') as HTMLButtonElement | null;
+    btnReplay = document.getElementById('btn-replay') as HTMLButtonElement | null;
+    if (motionStatic) {
+      btnPlay?.remove();
+      btnReplay?.remove();
+      btnPlay = null;
+      btnReplay = null;
+    }
+  }
 
   canvas.setAttribute(
     'aria-label',
@@ -66,9 +103,9 @@ function main(): void {
   let currentTheme: SceneTheme = recipe.theme === 'auto' ? systemTheme() : recipe.theme;
   let scene: Scene = createScene(recipe, { theme: currentTheme });
   let reducedMotion = mqReduce.matches;
-  let paused = reducedMotion;
+  let paused = motionStatic || reducedMotion;
   let started = false;
-  let tAnim = reducedMotion ? stillTime(recipe) : 0;
+  let tAnim = motionStatic || reducedMotion ? stillTime(recipe) : 0;
   let rafId = 0;
   let lastNow = 0;
 
@@ -94,11 +131,11 @@ function main(): void {
     rows: scene.rows,
     canvas,
     getLayout: () => layout,
-    isDisabled: () => reducedMotion,
+    isDisabled: () => reducedMotion || noInteraction,
     isControlTarget: (target) =>
-      target instanceof Element && target.closest('#hud .controls, button') !== null,
+      controlsVisible && target instanceof Element && target.closest('#hud .controls, button') !== null,
     onWake: () => {
-      if (!document.hidden && !reducedMotion) {
+      if (!document.hidden && !reducedMotion && !noInteraction) {
         started = true;
         ensureLoop();
       }
@@ -146,7 +183,7 @@ function main(): void {
 
   function renderAt(t: number, now: number, interactDt = 0): void {
     const frame = sample(scene, t);
-    if (!reducedMotion && interactor.enabled) {
+    if (!reducedMotion && !noInteraction && interactor.enabled) {
       interactor.apply(frame, interactDt, now / 1000);
     }
     const list = dots(scene, frame);
@@ -167,8 +204,8 @@ function main(): void {
 
   function needsLoop(): boolean {
     if (document.hidden) return false;
-    if (!paused || transitioning) return true;
-    return !reducedMotion && interactor.isActive();
+    if ((!motionStatic && !paused) || transitioning) return true;
+    return !reducedMotion && !noInteraction && interactor.isActive();
   }
 
   function tick(now: number): void {
@@ -181,7 +218,7 @@ function main(): void {
     const rawDt = lastNow > 0 ? Math.max(0, (now - lastNow) / 1000) : 0;
     lastNow = now;
 
-    if (!paused) {
+    if (!motionStatic && !paused) {
       tAnim += Math.min(MAX_DT, rawDt);
     }
 
@@ -241,7 +278,7 @@ function main(): void {
   }
 
   function setPaused(nextPaused: boolean): void {
-    if (paused === nextPaused) return;
+    if (motionStatic || paused === nextPaused) return;
     paused = nextPaused;
     syncPlayButton();
     if (paused) {
@@ -258,6 +295,7 @@ function main(): void {
   }
 
   function replay(): void {
+    if (motionStatic) return;
     started = true;
     tAnim = 0;
     lastNow = 0;
@@ -289,7 +327,10 @@ function main(): void {
       canvas!.height = layout.height;
       transitioning = false;
       interactor.onLayoutChange();
-      if (!document.hidden && (started || reducedMotion)) {
+      if (!needsLoop()) {
+        stopLoop();
+      }
+      if (!document.hidden && (started || motionStatic || reducedMotion)) {
         renderAt(tAnim, performance.now(), 0);
       }
     }
@@ -299,7 +340,7 @@ function main(): void {
     if (document.hidden) return;
     if (!started) {
       started = true;
-      if (reducedMotion) {
+      if (motionStatic || reducedMotion) {
         tAnim = stillTime(recipe);
         paused = true;
         syncPlayButton();
@@ -319,7 +360,7 @@ function main(): void {
   // HUD auto-reveal & 2.5s fade-out.
   let hudTimer = 0;
   function revealHud(): void {
-    if (!hud) return;
+    if (!controlsVisible || !hud) return;
     hud.classList.add('visible');
     window.clearTimeout(hudTimer);
     hudTimer = window.setTimeout(() => {
@@ -381,54 +422,60 @@ function main(): void {
     }
   });
 
-  btnTheme?.addEventListener('click', () => {
-    followSystem = false;
-    setTheme(currentTheme === 'dark' ? 'paper' : 'dark');
-    revealHud();
-  });
-
-  btnPlay?.addEventListener('click', () => {
-    setPaused(!paused);
-    revealHud();
-  });
-
-  btnReplay?.addEventListener('click', () => {
-    replay();
-    revealHud();
-  });
-
-  window.addEventListener('pointermove', revealHud, { passive: true });
-  window.addEventListener('pointerdown', revealHud, { passive: true });
-  window.addEventListener('touchstart', revealHud, { passive: true });
-
-  hud?.addEventListener('focusin', revealHud);
-
-  window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const key = e.key;
-
-    if (key === 't' || key === 'T') {
-      e.preventDefault();
+  if (controlsVisible) {
+    btnTheme?.addEventListener('click', () => {
       followSystem = false;
       setTheme(currentTheme === 'dark' ? 'paper' : 'dark');
       revealHud();
-      return;
+    });
+
+    if (!motionStatic) {
+      btnPlay?.addEventListener('click', () => {
+        setPaused(!paused);
+        revealHud();
+      });
+
+      btnReplay?.addEventListener('click', () => {
+        replay();
+        revealHud();
+      });
     }
 
-    if (key === 'r' || key === 'R') {
-      e.preventDefault();
-      replay();
-      revealHud();
-      return;
-    }
+    window.addEventListener('pointermove', revealHud, { passive: true });
+    window.addEventListener('pointerdown', revealHud, { passive: true });
+    window.addEventListener('touchstart', revealHud, { passive: true });
 
-    if (key === ' ' || e.code === 'Space') {
-      if (document.activeElement instanceof HTMLButtonElement) return;
-      e.preventDefault();
-      setPaused(!paused);
-      revealHud();
-    }
-  });
+    hud?.addEventListener('focusin', revealHud);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key;
+
+      if (key === 't' || key === 'T') {
+        e.preventDefault();
+        followSystem = false;
+        setTheme(currentTheme === 'dark' ? 'paper' : 'dark');
+        revealHud();
+        return;
+      }
+
+      if (motionStatic) return;
+
+      if (key === 'r' || key === 'R') {
+        e.preventDefault();
+        replay();
+        revealHud();
+        return;
+      }
+
+      if (key === ' ' || e.code === 'Space') {
+        if (document.activeElement instanceof HTMLButtonElement) return;
+        e.preventDefault();
+        setPaused(!paused);
+        revealHud();
+      }
+    });
+  }
 
   startWhenVisible();
 }
