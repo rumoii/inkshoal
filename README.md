@@ -2,7 +2,7 @@
 
 一个 agent skill。装进 Claude Code、Codex 这类编码 agent 后，用一句话或一段视频，就能生成好看的点阵图、代码填充图和 ASCII 字符画。墨点像鱼群一样聚成形状。
 
-目前在开发中：圆点风格的最小 skill 已经可用，其余三种风格、视频输入和发布打包还没做。远程仓库是 `rumoii/inkshoal`（私有，首发当天转公开）。
+目前在开发中：圆点风格的 skill 已经可用，按用户的话决定格式、动效、交互、颜色和尺寸（`inkshoal options` 列出全部参数）；其余三种风格、视频输入和发布打包还没做。远程仓库是 `rumoii/inkshoal`（私有，首发当天转公开）。
 
 ```
 pnpm install
