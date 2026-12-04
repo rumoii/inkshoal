@@ -8,11 +8,13 @@ import {
   type Scene,
   type SceneTheme,
 } from '../core/index';
+import { createInteractor } from './interact';
 import { computeLayout, drawDots, hexToRgb, type Layout } from './render';
 
 const TRANSITION_MS = 300;
 const HUD_HIDE_MS = 2500;
 const MAX_DT = 0.1;
+const INTERACT_MAX_DT = 0.05;
 
 function easeInOut(p: number): number {
   return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
@@ -60,7 +62,8 @@ function main(): void {
 
   const systemTheme = (): SceneTheme => (mqLight.matches ? 'paper' : 'dark');
 
-  let currentTheme: SceneTheme = systemTheme();
+  let followSystem = recipe.theme === 'auto';
+  let currentTheme: SceneTheme = recipe.theme === 'auto' ? systemTheme() : recipe.theme;
   let scene: Scene = createScene(recipe, { theme: currentTheme });
   let reducedMotion = mqReduce.matches;
   let paused = reducedMotion;
@@ -84,6 +87,23 @@ function main(): void {
   let snapshotCtx: CanvasRenderingContext2D | null = null;
   let transitionStart = 0;
   let transitioning = false;
+
+  const interactor = createInteractor({
+    config: recipe.interaction,
+    cols: scene.cols,
+    rows: scene.rows,
+    canvas,
+    getLayout: () => layout,
+    isDisabled: () => reducedMotion,
+    isControlTarget: (target) =>
+      target instanceof Element && target.closest('#hud .controls, button') !== null,
+    onWake: () => {
+      if (!document.hidden && !reducedMotion) {
+        started = true;
+        ensureLoop();
+      }
+    },
+  });
 
   function applyThemeVars(theme: SceneTheme): void {
     const palette = recipe.palette[theme];
@@ -124,8 +144,11 @@ function main(): void {
     lastNow = 0;
   }
 
-  function renderAt(t: number, now: number): void {
+  function renderAt(t: number, now: number, interactDt = 0): void {
     const frame = sample(scene, t);
+    if (!reducedMotion && interactor.enabled) {
+      interactor.apply(frame, interactDt, now / 1000);
+    }
     const list = dots(scene, frame);
     drawDots(ctx!, list, recipe.palette[scene.theme], layout);
 
@@ -144,7 +167,8 @@ function main(): void {
 
   function needsLoop(): boolean {
     if (document.hidden) return false;
-    return !paused || transitioning;
+    if (!paused || transitioning) return true;
+    return !reducedMotion && interactor.isActive();
   }
 
   function tick(now: number): void {
@@ -154,18 +178,20 @@ function main(): void {
       return;
     }
 
+    const rawDt = lastNow > 0 ? Math.max(0, (now - lastNow) / 1000) : 0;
+    lastNow = now;
+
     if (!paused) {
-      const dt = lastNow > 0 ? Math.min(MAX_DT, Math.max(0, (now - lastNow) / 1000)) : 0;
-      lastNow = now;
-      tAnim += dt;
-    } else {
-      lastNow = 0;
+      tAnim += Math.min(MAX_DT, rawDt);
     }
 
-    renderAt(tAnim, now);
+    const interactDt = rawDt > 0 ? Math.min(INTERACT_MAX_DT, rawDt) : 1 / 60;
+    renderAt(tAnim, now, interactDt);
 
     if (needsLoop()) {
       rafId = requestAnimationFrame(tick);
+    } else {
+      lastNow = 0;
     }
   }
 
@@ -203,13 +229,14 @@ function main(): void {
 
     currentTheme = next;
     scene = createScene(recipe, { theme: currentTheme });
+    interactor.reset();
     applyThemeVars(currentTheme);
 
     if (canAnimateTransition) {
-      renderAt(tAnim, transitionStart);
+      renderAt(tAnim, transitionStart, 0);
       ensureLoop();
     } else if (!document.hidden) {
-      renderAt(tAnim, performance.now());
+      renderAt(tAnim, performance.now(), 0);
     }
   }
 
@@ -218,8 +245,12 @@ function main(): void {
     paused = nextPaused;
     syncPlayButton();
     if (paused) {
-      if (!transitioning) stopLoop();
-      renderAt(tAnim, performance.now());
+      if (!needsLoop()) {
+        stopLoop();
+        renderAt(tAnim, performance.now(), 0);
+      } else {
+        ensureLoop();
+      }
     } else {
       started = true;
       ensureLoop();
@@ -229,9 +260,11 @@ function main(): void {
   function replay(): void {
     started = true;
     tAnim = 0;
+    lastNow = 0;
     paused = false;
+    interactor.reset();
     syncPlayButton();
-    renderAt(tAnim, performance.now());
+    renderAt(tAnim, performance.now(), 0);
     ensureLoop();
   }
 
@@ -248,14 +281,16 @@ function main(): void {
       next.height !== layout.height ||
       next.cell !== layout.cell ||
       next.originX !== layout.originX ||
-      next.originY !== layout.originY
+      next.originY !== layout.originY ||
+      next.dpr !== layout.dpr
     ) {
       layout = next;
       canvas!.width = layout.width;
       canvas!.height = layout.height;
       transitioning = false;
+      interactor.onLayoutChange();
       if (!document.hidden && (started || reducedMotion)) {
-        renderAt(tAnim, performance.now());
+        renderAt(tAnim, performance.now(), 0);
       }
     }
   }
@@ -320,12 +355,14 @@ function main(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       stopLoop();
+      interactor.onHide();
     } else {
       startWhenVisible();
     }
   });
 
   mqLight.addEventListener('change', (e) => {
+    if (!followSystem) return;
     setTheme(e.matches ? 'paper' : 'dark');
   });
 
@@ -335,15 +372,17 @@ function main(): void {
       transitioning = false;
       paused = true;
       tAnim = stillTime(recipe);
+      interactor.reset();
       stopLoop();
       syncPlayButton();
       if (!document.hidden) {
-        renderAt(tAnim, performance.now());
+        renderAt(tAnim, performance.now(), 0);
       }
     }
   });
 
   btnTheme?.addEventListener('click', () => {
+    followSystem = false;
     setTheme(currentTheme === 'dark' ? 'paper' : 'dark');
     revealHud();
   });
@@ -370,6 +409,7 @@ function main(): void {
 
     if (key === 't' || key === 'T') {
       e.preventDefault();
+      followSystem = false;
       setTheme(currentTheme === 'dark' ? 'paper' : 'dark');
       revealHud();
       return;
