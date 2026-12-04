@@ -23,7 +23,7 @@ node <本 skill 目录>/bin/inkshoal.mjs <命令>
    - 用户只给了一句话：先画一张 SVG，规则见下一节。**不要**直接手写字符或点阵当成品，LLM 手写的格子一定歪。
 2. **生成配方**
    ```
-   inkshoal ingest <图片或 .svg> -o work/x.recipe.json [--cols 140] [--seed 7] [--motion motion.json] [--black 0.06 --white 0.9 --gamma 1.2]
+   inkshoal ingest <图片或 .svg> -o work/x.recipe.json [--cols 140] [--seed 7] [--motion motion.json] [--patch patch.json] [--black 0.06 --white 0.9 --gamma 1.2]
    ```
    - 头像、细节多的图用 120–140 列，logo 和简单剪影用 72–100 列。
 3. **出静图自检**（最多三轮）
@@ -34,7 +34,7 @@ node <本 skill 目录>/bin/inkshoal.mjs <命令>
    - **一定要打开 PNG 亲眼看。** 认不出主体，或者主要特征（眼睛、轮廓、标志性的部位）丢了，就改源图或参数，重新 ingest，再看。
    - 三轮还不满意：把当前最好的一版交出去，同时说明哪里不够好。
 4. **按用户要的格式导出**
-   - 全屏网页：`render x.recipe.json -o x.html [--title 名字]`。单文件，离线可用，会呼吸、有进场动画，自动跟随系统深浅色。
+   - 全屏网页：`render x.recipe.json -o x.html [--title 名字]`。单文件，离线可用，会呼吸、有进场动画；鼠标划过时墨点打旋，点击荡出涟漪。打开时用配方的 `theme`（ingest 默认 `dark`），设成 `auto` 才跟随系统深浅色；页面里按 T 切换。
    - README 用的图：`render x.recipe.json -o x.svg --theme auto --cols 72`。列数越少体积越小，72 列约 400KB。
    - 静图：`render ... -o x.png --theme dark|paper`。
    - 终端文本：`render ... -o x.txt --cols 80`，默认是 U+2800 点阵；`--text ascii` 输出纯 ASCII。
@@ -65,6 +65,22 @@ node <本 skill 目录>/bin/inkshoal.mjs <命令>
 - `sway`：左右摆动的带状区域，适合头纱、头发、鳍。`|u - cx|` 落在 `r0`–`r1` 之间、`v` 落在 `v0`–`v1` 之间的部分会摆动。
 - `drip`：从 `(u, v)` 往下滴落的高光，适合眼泪、水滴，`len` 是下落距离。
 - 各字段的完整说明见仓库里的 `docs/recipe-v1.md`。
+
+## 交互和主题微调（可选）
+
+ingest 时用 `--patch` 把一个 JSON 对象逐层合并进配方，只写要改的字段：
+
+```json
+{
+  "theme": "dark",
+  "palette": { "paper": { "tone": { "gamma": 0.9 }, "dotScale": 1.2, "alphaCurve": 0.45, "detail": 1.8, "edge": 0.8 } },
+  "interaction": { "mode": "vortex", "ripple": true, "radius": 16, "strength": 1, "spring": 4 }
+}
+```
+
+- `theme`：网页打开时的主题，`dark`、`paper` 或 `auto`。
+- `palette.dark` / `palette.paper`：只对该主题生效的定调，`tone`、`dotScale`、`alphaCurve` 覆盖全局值。纸色下五官发淡时，调高 `detail`（拉开局部明暗）和 `edge`（在轮廓上加墨）。
+- `interaction`：网页的鼠标交互，默认开启涡流加点击涟漪。`mode` 可选 `vortex`、`repel`、`scatter`、`lens`、`none`；`ripple` 控制点击涟漪。`mode` 为 `none` 且 `ripple` 为 `false` 时没有交互。系统设置了减少动效时也不交互。
 
 ## 不要做的事
 
