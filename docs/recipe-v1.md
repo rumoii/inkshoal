@@ -281,7 +281,7 @@ const adaptive = toSVG(recipe, t, { theme: 'auto' });
 
 `inkshoal render` 的 `--cols N` 对 SVG、PNG、HTML 和 TXT 都生效。例如 `--cols 72 --theme auto` 可生成适合嵌入 README 的双主题 SVG。重新对原图执行 `ingest` 可以获得更高的取样分辨率。
 
-`<inkshoal-art>` 省略 `cols` 或设置 `cols="auto"` 时，按容器的 CSS 宽度取 `max(1, round(宽度 / 7))` 列。300 px 宽的卡片取 43 列。用 `cols="32"` 可固定为 32 列。图片在两种模式下都以原始配方列数为上限，每次从原始场降采样。程序化来源按目标网格重新求值。宿主宽高比取自原始网格，字符仍按原有 `cellAspect` 排布。
+`<inkshoal-art>` 省略 `cols` 或设置 `cols="auto"` 时，字符类风格（`ascii`、`ascii-outline`、`microdot`、`text`）按容器的 CSS 宽度取 `max(1, round(宽度 / 7))` 列，300 px 宽的卡片取 43 列；`dots` 和 `squares` 保持配方原有列数。用 `cols="32"` 可固定为 32 列。图片在两种模式下都以原始配方列数为上限，每次从原始场降采样。程序化来源按目标网格重新求值。宿主宽高比取自原始网格，字符仍按原有 `cellAspect` 排布。
 
 组件合并 100 ms 内的尺寸通知，以最新宽度计算。有效列数改变时重建网格。独立 HTML 页按导出配方的列数绘制。
 

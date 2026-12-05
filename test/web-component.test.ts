@@ -32,6 +32,7 @@ function createBrowserSandbox() {
     height = 0;
     rect = { left: 0, top: 0, width: 320, height: 160 };
     inkColumns = new Set<number>();
+    dotColumns = new Set<number>();
     children: MockElement[] = [];
     shadowRoot: MockElement | null = null;
     listeners = new Map<string, Set<Function>>();
@@ -74,11 +75,11 @@ function createBrowserSandbox() {
     getContext() {
       return {
         setTransform() {},
-        clearRect: () => this.inkColumns.clear(),
+        clearRect: () => { this.inkColumns.clear(); this.dotColumns.clear(); },
         fillRect() {},
         beginPath() {},
         moveTo() {},
-        arc() {},
+        arc: (x: number) => this.dotColumns.add(x),
         fill() {},
         fillText: (_glyph: string, x: number) => this.inkColumns.add(x),
         getImageData: () => ({ data: new Uint8ClampedArray(24 * 36 * 4) }),
@@ -276,7 +277,7 @@ describe('inkshoal-art runtime bundle', () => {
   });
 });
 
-function mountGrid(source: 'gen' | 'image', width: number, cols?: string) {
+function mountGrid(source: 'gen' | 'image', width: number, cols?: string, kind: 'ascii' | 'dots' = 'ascii') {
   const env = createBrowserSandbox();
   runInNewContext(readFileSync(runtimePath, 'utf8'), env.sandbox);
   const Art = env.sandbox.InkshoalArt as {
@@ -286,7 +287,7 @@ function mountGrid(source: 'gen' | 'image', width: number, cols?: string) {
   };
   const { field, ...base } = pattern(64, 32);
   const channel = (byte: number) => Buffer.alloc(field.w * field.h, byte).toString('base64');
-  expect(Art.register('grid', { ...base, skin: { ...base.skin, kind: 'ascii', ramp: 'X' },
+  expect(Art.register('grid', { ...base, skin: kind === 'ascii' ? { ...base.skin, kind, ramp: 'X' } : { ...base.skin, kind, thr: 0 },
     motion: motionPresets.still.value, ...(source === 'gen' ? { source: { gen: { type: 'expr', lum: '.5', speed: 0 } } }
       : { field: { ...field, lum: channel(128), mask: channel(255) } }) })).toBe(true);
   const host = new Art();
@@ -359,6 +360,18 @@ describe('component column density', () => {
     expect(canvas.inkColumns.size).toBe(16);
     host.setAttribute('cols', '120');
     expect(canvas.inkColumns.size).toBe(64);
+    expect(env.errors).toEqual([]);
+    host.disconnectedCallback();
+  });
+
+  it('keeps the recipe columns for dot styles, where small cells still read well', () => {
+    const { env, host, canvas } = mountGrid('image', 140, undefined, 'dots');
+    expect(canvas.dotColumns.size).toBe(64);
+    env.resize(host, 700);
+    vi.advanceTimersByTime(100);
+    expect(canvas.dotColumns.size).toBe(64);
+    host.setAttribute('cols', '16');
+    expect(canvas.dotColumns.size).toBe(16);
     expect(env.errors).toEqual([]);
     host.disconnectedCallback();
   });

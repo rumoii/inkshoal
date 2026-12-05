@@ -77,7 +77,7 @@ node <本 skill 目录>/bin/inkshoal.mjs <命令>
 1. `inkshoal render x.json -o <项目的静态目录>/<名字>.js`。文件名就是组件名（小写字母、数字、连字符），或用 `--name` 指定。
 2. 在页面引入一次：`<script src="/<名字>.js"></script>`。React、Vue 项目放进 `public/` 后，在 `index.html` 或根布局里引入。
 3. 在要放的位置写 `<inkshoal-art name="<名字>"></inkshoal-art>`。React 加 TypeScript 时，给 `inkshoal-art` 补一条 JSX 内置元素的类型声明。
-4. 组件跟着容器缩放，没给高度时按图形比例撑开；列数按容器宽度自动选（每格约 7px），要固定疏密就写 `cols="N"`。其他属性：`theme="dark|paper|auto"`、`paused`、`interactive="false"`；CSS 变量 `--inkshoal-bg` 设背景。
+4. 组件跟着容器缩放，没给高度时按图形比例撑开；字符类风格的列数按容器宽度自动选（每格约 7px），圆点和方点保持配方的列数；要固定疏密就写 `cols="N"`。其他属性：`theme="dark|paper|auto"`、`paused`、`interactive="false"`；CSS 变量 `--inkshoal-bg` 设背景。
 5. 改完跑一次项目自己的构建或开发服务器，确认页面能打开。
 
 ## 限制

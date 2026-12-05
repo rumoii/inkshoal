@@ -56,7 +56,11 @@ function unsubscribe(name: string, ctrl: Controller): void {
 
 function componentColumns(recipe: Recipe, width: number, attr: string | null): number {
   const pinned = Number(attr);
-  const cols = pinned > 0 && Number.isSafeInteger(pinned) ? pinned : Math.max(1, Math.round(width / TARGET_CELL_PX));
+  const kind = recipe.skin.kind;
+  // Characters become unreadable below ~7px, so only character styles follow the container.
+  // Dots and squares still read at 2–3px, and photos need that density to keep a face.
+  const auto = kind === 'dots' || kind === 'squares' ? recipe.grid.cols : Math.max(1, Math.round(width / TARGET_CELL_PX));
+  const cols = pinned > 0 && Number.isSafeInteger(pinned) ? pinned : auto;
   return recipe.field ? Math.min(cols, recipe.grid.cols) : cols;
 }
 
