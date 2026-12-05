@@ -286,3 +286,22 @@ it.each(Object.keys(styles))('honors region colors on both themes in %s', kind =
     expect(toSVG(scene, dots(scene, sample(scene, 0)))).toContain('#123456');
   }
 });
+
+it('turns the built-in sphere surface under a light that stays at the upper left', () => {
+  const recipe = gen('sphere', { speed: 1 }, 48, 48);
+  const scene = createScene(recipe);
+  const quadrants = (t: number) => {
+    const { V } = sample(scene, t), n = scene.cols, half = n / 2;
+    let upperLeft = 0, lowerRight = 0;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      if (r < half && c < half) upperLeft += V[r * n + c];
+      if (r >= half && c >= half) lowerRight += V[r * n + c];
+    }
+    return { upperLeft, lowerRight, V: Array.from(V) };
+  };
+  const frames = [0, 1.3, 2.6, 3.9].map(quadrants);
+  // The lit side never swings away: a turning light would darken the upper left every half turn.
+  for (const frame of frames) expect(frame.upperLeft).toBeGreaterThan(1.3 * frame.lowerRight);
+  // The surface itself moves, so consecutive frames differ.
+  for (let i = 1; i < frames.length; i++) expect(frames[i].V).not.toEqual(frames[i - 1].V);
+});

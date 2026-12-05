@@ -34,7 +34,7 @@ node <本 skill 目录>/bin/inkshoal.mjs <命令>
 | 用户要的 | 命令 | 缺省风格 |
 | --- | --- | --- |
 | 照片、用户给的图 | `ingest <图片> -o x.json` | `dots` |
-| 图标、logo、物件、生物、吉祥物 | 先画 SVG（读 `references/svg.md`），再 `ingest x.svg -o x.json` | `dots`；锁、盾这类图标用 `squares`；ASCII 吉祥物用 `--outline --style ascii-outline` |
+| 图标、logo、物件、生物、吉祥物 | 先画 SVG（读 `references/svg.md`），再 `ingest x.svg -o x.json` | `dots`；锁、盾这类图标用 `squares`；ASCII 吉祥物用 `--outline --style ascii-outline`，但小于 60 列（小卡片、角落里的小图）时改用 `--style ascii`，边缘线条字符在小尺寸下会显得杂 |
 | 标题字、字标 | `text "INKSHOAL" -o x.json`（只支持 ASCII） | `dots` |
 | 流动的字符、波纹背景 | `gen wave -o x.json` | `ascii` |
 | DNA、螺旋 | `gen helix` | `microdot` |
@@ -67,7 +67,7 @@ node <本 skill 目录>/bin/inkshoal.mjs <命令>
 | 背景干净 | `--texture off` |
 | 透明背景 | `--transparent`（只用于 PNG、SVG） |
 | 指定尺寸 | `--size 512x512`，铺满裁切加 `--fit cover` |
-| 网页里不要按钮 | `--controls off` |
+| 网页里不要按钮（用户说了才加；组件本来就没有按钮） | `--controls off` |
 | 头发飘动、流泪这类局部动作 | `ingest --motion <文件>`，写法见 `references/svg.md` |
 
 表里没有的，先查 `inkshoal options`；仍然没有，用 `--patch` 改配方字段。做不到的如实告诉用户，不拿别的效果顶替。
@@ -87,6 +87,6 @@ node <本 skill 目录>/bin/inkshoal.mjs <命令>
 
 ## 不要做的事
 
-- 不加用户没要的动效、交互、格式或装饰；提议归提议，用户选了才做。
+- 不加用户没要的动效、交互、格式或装饰，也不替用户关掉网页按钮；提议归提议，用户选了才做。
 - 不手写字符画，不手改导出的 SVG、网页或组件文件。
 - 不拿来源不明的素材当源图，比如别家产品的图、商标、许可证不清楚的字体。用户自己提供的素材由用户负责。

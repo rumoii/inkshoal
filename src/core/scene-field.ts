@@ -33,8 +33,10 @@ const presets: Record<Exclude<GenType, 'expr'>, Channels & { lum: string }> = {
     region: `${stream} && ${behindHead}<trail ? (${behindHead}<.07 ? 2 : 1) : 0`,
   },
   sphere: {
-    params: { radius: .86, spin: .8 },
-    lum: 'sphere(px,py,radius,spin*t)',
+    // A uniform sphere looks the same at every angle, so the light stays put and
+    // longitude bands carry the rotation across the surface.
+    params: { radius: .86, spin: .8, bands: 6 },
+    lum: 'sphere(px,py,radius,0)*(.62+.38*(.5+.5*cos(bands*(atan2(px,sqrt(max(radius^2-px^2-py^2,0)))+spin*t))))',
   },
   torus: {
     params: { major: .60, tube: .26, tilt: .52, spin: .85 },
