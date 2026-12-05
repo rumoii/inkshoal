@@ -1,15 +1,15 @@
 import {
   createScene,
-  dots,
   parseRecipe,
-  sample,
   stillTime,
   type Recipe,
   type Scene,
   type SceneTheme,
 } from '../core/index';
+import { onFontsChanged } from './glyphs';
 import { createInteractor } from './interact';
-import { computeLayout, drawDots, hexToRgb, type Layout } from './render';
+import { computeLayout, hexToRgb, type Layout } from './render';
+import { isGlyphSkin, isInteractionNone, isMotionStatic, renderSceneFrame } from './scene-render';
 
 const TRANSITION_MS = 300;
 const HUD_HIDE_MS = 2500;
@@ -18,20 +18,6 @@ const INTERACT_MAX_DT = 0.05;
 
 function easeInOut(p: number): number {
   return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-}
-
-function isMotionStatic(recipe: Recipe): boolean {
-  const { breath, sway, drip, assemble } = recipe.motion;
-  return (
-    breath.amp === 0 &&
-    sway.length === 0 &&
-    !drip.some((item) => item.rate > 0) &&
-    assemble.dur + assemble.spread === 0
-  );
-}
-
-function isInteractionNone(recipe: Recipe): boolean {
-  return recipe.interaction.mode === 'none' && recipe.interaction.ripple === false;
 }
 
 function hasControls(recipe: Recipe): boolean {
@@ -182,12 +168,22 @@ function main(): void {
   }
 
   function renderAt(t: number, now: number, interactDt = 0): void {
-    const frame = sample(scene, t);
-    if (!reducedMotion && !noInteraction && interactor.enabled) {
-      interactor.apply(frame, interactDt, now / 1000);
+    try {
+      renderSceneFrame(
+        ctx!,
+        scene,
+        t,
+        layout,
+        !reducedMotion && !noInteraction && interactor.enabled ? interactor : null,
+        interactDt,
+        now / 1000,
+        { background: true },
+      );
+    } catch (err) {
+      stopLoop();
+      showFatalError(err instanceof Error ? err.message : String(err));
+      return;
     }
-    const list = dots(scene, frame);
-    drawDots(ctx!, list, recipe.palette[scene.theme], layout);
 
     if (transitioning && snapshotCanvas) {
       const progress = Math.min(1, (now - transitionStart) / TRANSITION_MS);
@@ -398,7 +394,15 @@ function main(): void {
       stopLoop();
       interactor.onHide();
     } else {
-      startWhenVisible();
+      if (isGlyphSkin(recipe.skin.kind)) {
+    onFontsChanged(() => {
+      if (!document.hidden && (started || motionStatic || reducedMotion)) {
+        renderAt(tAnim, performance.now(), 0);
+      }
+    });
+  }
+
+  startWhenVisible();
     }
   });
 
@@ -473,6 +477,14 @@ function main(): void {
         e.preventDefault();
         setPaused(!paused);
         revealHud();
+      }
+    });
+  }
+
+  if (isGlyphSkin(recipe.skin.kind)) {
+    onFontsChanged(() => {
+      if (!document.hidden && (started || motionStatic || reducedMotion)) {
+        renderAt(tAnim, performance.now(), 0);
       }
     });
   }
