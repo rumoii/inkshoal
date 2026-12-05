@@ -1,8 +1,6 @@
-export type GlyphTable = {
-  font: string;
-  chars: string;
-  zones: Float32Array | number[];
-};
+import type { GlyphTable } from '../core/index';
+
+export type { GlyphTable };
 
 export const DEFAULT_MONO_FONT =
   "ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace";

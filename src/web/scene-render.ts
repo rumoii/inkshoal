@@ -17,8 +17,7 @@ export type MarksOptions = {
   glyphTable?: GlyphTable;
 };
 
-type MarksWithOptions = (scene: Scene, t: number, options?: MarksOptions) => Marks;
-const callMarks = marks as unknown as MarksWithOptions;
+const callMarks = (scene: Scene, t: number, options?: MarksOptions): Marks => marks(scene, t, options);
 
 const EMPTY_REGION = new Uint8Array(0);
 
