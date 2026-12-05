@@ -1,4 +1,5 @@
 import { sample } from '../frame';
+import { checkExport } from '../marks';
 import { fits, selectWord } from '../presets';
 import type { Recipe, SceneTheme, Theme } from '../recipe';
 import { createScene, type Scene } from '../scene';
@@ -58,6 +59,7 @@ const mediaStyle = '<style>\n'
 export function toSVG(recipe: Recipe, t: number, opts?: SVGOptions): string;
 export function toSVG(scene: Scene, list: DotList, opts?: SVGOptions<SceneTheme>): string;
 export function toSVG(input: Recipe | Scene, timeOrDots: number | DotList, opts: SVGOptions = {}): string {
+  checkExport('inkshoal' in input ? input : input.recipe, '.svg');
   const canvas = layout('inkshoal' in input ? input.grid : input, opts), background = opts.background !== false;
   let body: string;
   if ('inkshoal' in input) {

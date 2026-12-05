@@ -65,7 +65,7 @@ describe('recipe v1', () => {
     ['field.mask', { ...base, field: { ...base.field, mask: 'AA==' } }],
     ['field.lum', { ...base, field: { w: base.field.w, h: base.field.h, ink: base.field.lum, hl: base.field.hl } }],
     ['field.hl', { ...base, field: { ...base.field, hl: 'AAAA' } }],
-    ['skin.kind', { ...base, skin: { ...base.skin, kind: 'text' } }],
+    ['skin.kind', { ...base, skin: { ...base.skin, kind: 'unknown' } }],
     ['palette.dark.ink', { ...base, palette: { ...base.palette, dark: { ...base.palette.dark, ink: 'url(x)' } } }],
     ['palette.paper.invert', { ...base, palette: { ...base.palette, paper: { ...base.palette.paper, invert: 'false' } } }],
     ['palette.paper.tone', { ...base, palette: { ...base.palette, paper: { ...base.palette.paper, tone: null } } }],

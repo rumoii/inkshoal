@@ -1,6 +1,6 @@
 # 墨群配方 v1
 
-一份配方保存素材的亮度、背景遮罩和高光。用同一份配方切换深色与纸色、调整黑白场或 gamma，都可以直接重绘。更改取样网格时再读取原图。
+v1 配方可以保存图片的亮度、遮罩和高光，也可以保存生成这些采样值的程序化来源。两种来源都能切换主题、定调和绘制风格。图片提高采样分辨率时需重读原图，程序化来源直接按新网格求值。
 
 ## 字段
 
@@ -11,18 +11,22 @@
 | `grid.cols`、`grid.rows` | 正整数，横向和纵向的格数 | `140` 列，行数按图像宽高比四舍五入，至少 4 行 |
 | `field.w`、`field.h` | 分别等于 `2 × cols`、`2 × rows` | 由网格决定 |
 | `field.lum`、`field.mask`、`field.hl` | 依次为亮度、前景覆盖率、高光底值。各通道按行排列，每个采样点占一个字节。`0` 至 `255` 对应 `0` 至 `1`，使用标准带填充的 Base64 编码 | 从图像取样 |
+| `field.region` | 可选 Base64 通道，恰好 `w × h` 字节。字节本身是区域编号，`0` 无、`1` 主体、`2` 轮廓，`3–255` 可自定义 | 省略，取样时有遮罩的像素记为 `1`，其余为 `0` |
 | `tone` | `black`、`white` 在 `[0, 1]` 内，白场高于黑场。`gamma` 为正数。CLI 的 `--black`、`--white`、`--gamma` 写入这里 | `black=0.06, white=0.9, gamma=1.2` |
 | `skin.kind`、`skin.thr` | 皮肤名和主体墨值门槛，门槛在 `[0, 1]` 内 | `dots`、`0.015` |
 | `skin.dotScale`、`skin.alphaCurve` | 半径倍率和墨值转不透明度的指数，均为正数 | `1`、`0.7` |
+| `skin.ramp` | ASCII 风格从浅到深的字符序列。至少一个可打印字符，按 Unicode 码点取字符 | ASCII 缺省为 ` .:-=+*#%@`，第一个字符是空格 |
 | `palette.dark`、`palette.paper` | 每套色板含 `bg`、`ink`、`hl` 三个 `#RRGGBB` 颜色和布尔值 `invert`。`invert=true` 时原图暗处着墨 | 深色 `#17151c / #ece6f5 / #b49cff`，`invert=false`。纸色 `#ece8df / #1d1a24 / #6b45d6`，`invert=true` |
 | 色板内的 `tone` | 可单独覆盖 `black`、`white`、`gamma`。合并后的范围和黑白场顺序与顶层 `tone` 相同 | 每项沿用顶层 `tone` |
 | 色板内的 `dotScale`、`alphaCurve` | 当前主题的圆点半径倍率和不透明度指数，均为正数 | 各自沿用 `skin` 的同名字段 |
 | 色板内的 `detail`、`edge` | 非负数，分别控制局部对比和轮廓加墨 | 均为 `0` |
+| `palette.<theme>.regions` | 可选 `#RRGGBB` 字符串数组，按区域编号取色，缺色时使用该主题的 `ink` | 省略 |
 | `theme` | `dark`、`paper` 或 `auto` | `dark` |
 | `controls` | 可选布尔值，控制 HTML 页面的控件。省略时 `parseRecipe` 取 `true` | `true` |
 | `hlAmt` | 高光强度，非负数 | `0.7` |
 | `texture.on`、`texture.amt` | 主体门槛以下的隐纹开关和不透明度，浓度在 `[0, 1]` 内 | `true`、`0.12` |
 | `source.name` | 素材名称，仅供显示 | 输入文件名 |
+| `source.gen` | 程序化来源，和顶层 `field` 必须且只能提供一个 | 图片省略 |
 
 `buildField(image, {cols})` 先检查原图四个角像素的 alpha，再将最长边缩到最多 512 像素，每边至少 8 像素。SVG、PNG 和 WebP 都保留输入的透明度。
 
@@ -32,6 +36,50 @@
 两种路径的像素高光底值都是 `smooth(0.14, 0.38, SAT) × MASK`。遮罩和高光按网格取算术平均，三个通道最后量化为字节。已有调用可继续传 `opts.tone`，存储的三个通道只取决于素材与列数。
 
 `createScene(recipe, {theme})` 接受 `dark` 或 `paper`。省略选项时使用配方的默认主题，`auto` 在单场景 API 中取 `dark`。`scene.look` 保存当前主题实际使用的 `tone`、`dotScale`、`alphaCurve`、`detail`、`edge`。解码三个通道后，令 `span = max(0.02, white - black)`。普通色板用 `u = (lum - black) / span`，反相色板用 `u = (white - lum) / span`。场景墨值为 `clamp(u, 0, 1) ** gamma × mask`，Sobel 梯度也从这份墨场计算。高光底值在两个主题间共用。
+
+## 程序化来源
+
+`source.gen.type` 取 `wave` 或 `expr`。`params` 是可选的有限数值字典。`speed` 是来源的时间倍率，手写配方省略时为 `1`。`gen` 命令显式写入 `0`，让新作品从静止开始。`flow` 将倍率设为 `1`，负倍率可用 `--patch` 设置。呼吸、组装等格子动作使用原始秒数。
+
+`wave` 通过同一个表达式求值器将正弦波和种子噪声叠加。`freq` 控制频率，缺省 `3`。`amp` 控制对比幅度，缺省 `0.85`。基础层始终生效，`layers` 达到 `2`、`3` 时分别加入第二、第三层，缺省 `3`。
+
+`expr` 在 `2 × cols` 列、`2 × rows` 行的场像素中心求值。`lum` 必填，`mask` 缺省取 `lum > 0`，两者都限制在 `[0, 1]`。`region` 缺省 `1`，显式结果四舍五入并限制在 `[0, 255]`。区域通道独立于遮罩。程序化场沿用同一套定调和 Sobel 计算，高光底值为零。场景缓存最近一个来源时间，切换时间时更新场，取出的 `Frame` 和 `Marks` 各自持有结果。
+
+| 表达式名称 | 含义 |
+| --- | --- |
+| `x`、`y` | 左上角为原点的归一化像素中心，向右、向下递增 |
+| `px`、`py` | `py = 2*y - 1`，`px = (2*x - 1) * cols/rows`。两轴采用相同的空间尺度 |
+| `t`、`cols`、`rows` | 秒数乘以 `speed`，以及配方的方格列数、行数 |
+| `PI`、`TAU`、`E` | π、2π、自然对数的底 |
+| `params` 的键 | 表达式里直接写键名，例如 `freq*x`。键由英文字母、数字及下划线组成，以字母或下划线开头，须与内置名称区分 |
+
+支持十进制数字、小数、科学计数法和括号。运算优先级从高到低为幂 `^`、一元 `- !`、`* / %`、`+ -`、`< > <= >=`、`== !=`、`&&`、`||`、`条件 ? 是 : 否`。幂和三元运算向右结合，`-2^2` 得 `-4`。比较与逻辑返回 `0` 或 `1`，非零为真。逻辑和三元按需计算分支。
+
+| 函数 | 参数和结果 |
+| --- | --- |
+| `sin cos tan asin acos atan`、`atan2(y,x)` | 三角函数，角度单位为弧度 |
+| `abs sign floor ceil round fract sqrt exp log`、`pow(a,b)` | 单参数数学函数和幂。`log` 为自然对数，`fract(x) = x - floor(x)` |
+| `min(...)`、`max(...)`、`mod(x,y)` | 极值至少一个参数。`mod` 取 `x-y*floor(x/y)`，`%` 为带被除数符号的余数 |
+| `clamp(x,lo,hi)`、`mix(a,b,u)`、`step(edge,x)`、`smoothstep(lo,hi,x)` | 截断、线性插值、阶跃、平滑阶跃 |
+| `length(x,y[,z])`、`hash(n)`、`noise(x,y[,z])` | 欧氏长度、确定性的 `[0,1)` 哈希、按 `recipe.seed` 固定的二维或三维值噪声 |
+| `sphere(px,py,r,rotY)` | 正交投影的球。`r` 为半径，`rotY` 让光照绕 Y 轴旋转 |
+| `torus(px,py,R,r,rotX,rotY)` | `R` 为环中心线半径，`r` 为管半径。零角时环在 XY 平面，依次绕 X、Y 轴旋转 |
+
+球和圆环的相机位于正 Z 轴，入射光从画面左上方照来。两者都返回含环境光的 Lambert 亮度，物体外为零。圆环先与包围球求交，再沿视线用有符号距离步进，最多 64 步。正面圆环的孔中心透空，侧转时环体可覆盖画面中心。
+
+每个通道的表达式最多 2000 个字符、2000 个语法树节点、64 层深度。解析器按原文缓存语法树，按当前参数编译为数值闭包。标识符限于表内名称和配方参数，逗号只分隔函数实参。属性访问、方括号、字符串、赋值和函数定义均报 `RecipeError`，其 `path` 指向 `source.gen.lum`、`mask` 或 `region` 的完整路径。求值结果为 NaN 或无穷时，该通道取零。
+
+### 从命令行生成
+
+```sh
+inkshoal gen wave --cols 100 --param freq=4 --param layers=2 -o wave.json
+inkshoal gen expr --size 800x400 --lum "sphere(px,py,.8,t)" --motion-preset flow -o sphere.json
+inkshoal render sphere.json --style ascii --t 1 -o sphere.txt
+```
+
+`--cols` 和 `--rows` 可单给或一起给，缺省为 100 列和 `round(cols/2)` 行。`--size WIDTHxHEIGHT` 单独指定像素尺寸，每轴除以 8 并四舍五入，至少一格。它与 `--cols`、`--rows` 任一项互斥。`--param k=v` 可重复，同名取最后一次。只有 `gen expr` 接受 `--lum`、`--mask`、`--region`，并且必须给 `--lum`。
+
+`gen` 缺省风格为 `ascii`、种子为 `7`。`--seed`、定调、颜色、纹理、交互、命名动效及 `--patch` 沿用下文的合并顺序。`gen --style` 选择配方风格，`render --style` 覆盖本次导出的风格。
 
 ## 动作
 
@@ -62,17 +110,18 @@
 
 `inkshoal options` 按动效、交互、外观、导出四组列出参数、可选词和中文说明。`inkshoal options --json` 输出同一份目录，每个参数有 `description`，枚举参数还有以可选词为键的 `values`。
 
-`ingest` 和 `render` 都接受下列配方选项。动效只改表中列出的字段，保留动作中心、局部动作和扩展字段等其他设置。
+`ingest`、`gen` 和 `render` 都接受下列命名预设。动效只改表中列出的字段，保留动作中心、局部动作和扩展字段等其他设置。
 
 | `--motion-preset` | 写入的动作 |
 | --- | --- |
-| `still` | `breath.amp=0`，`assemble.dur=0, spread=0`，清空 `sway` 和 `drip` |
+| `still` | `breath.amp=0`，`assemble.dur=0, spread=0`，清空 `sway` 和 `drip`。程序化配方另设 `source.gen.speed=0` |
+| `flow` | `source.gen.speed=1`。图片配方使用此词会报错 |
 | `breathe` | `breath.amp=1, period=10` |
 | `breathe-slow` | `breath.amp=1, period=16` |
 | `breathe-subtle` | `breath.amp=0.5, period=10` |
 | `assemble` | `assemble.dur=1.6, spread=0.55` |
 
-用逗号组合呼吸和进场，例如 `--motion-preset breathe-slow,assemble`。三种呼吸只选一种，`still` 单独使用。
+用逗号组合来源流动、呼吸和进场，例如 `--motion-preset flow,breathe-slow,assemble`。三种呼吸只选一种，`still` 单独使用。
 
 | `--interact` | 指针效果 | `radius / strength / spring` |
 | --- | --- | --- |
@@ -98,7 +147,7 @@
 
 配方按固定顺序合并，与参数在命令行上的位置无关。
 
-1. `ingest` 从静止、无交互、控件开启的深色配方开始。`render` 从输入配方开始。
+1. `ingest` 和 `gen` 从静止、无交互、控件开启的深色配方开始。`render` 从输入配方开始。
 2. `ingest --motion <file.json>` 合入动作文件。
 3. 应用命名动效和指针模式，再设置强度、涟漪、颜色、墨点尺寸等显式开关。
 4. `--patch <file.json>` 将 JSON 对象合入最终配方。嵌套对象按键合并，数组整体替换。例如 `{"motion":{"drip":[]}}` 会清空全部泪滴发射器。
@@ -109,7 +158,27 @@
 inkshoal ingest fixtures/nun-d01-512.jpg -o out/nun.recipe.json --motion fixtures/nun.motion.json --motion-preset breathe,assemble --patch fixtures/nun.patch.json
 ```
 
-`sample(scene, t)` 返回独立的 `Float32Array`。`V`、`H` 是当前帧的墨值与高光，`GX`、`GY` 是梯度。`x`、`y` 是以格为单位的中心，`a` 是组装进度。负时间按 `0` 处理。组装最晚在 `dur + spread` 完成，`stillTime(recipe)` 取此后 `1/60` 秒，供静态导出和减少动效使用。
+`sample(scene, t)` 返回一帧独立的数组。`Float32Array` 的 `V`、`H` 是当前帧的墨值与高光，`GX`、`GY` 是梯度。`x`、`y` 是以格为单位的中心，`a` 是组装进度。`R: Uint8Array` 保存每格最近场像素的区域编号。负时间按 `0` 处理。组装最晚在 `dur + spread` 完成，`stillTime(recipe)` 取此后 `1/60` 秒，供静态导出和减少动效使用。
+
+`sampleSub(scene, t, gridCols, gridRows, sx, sy)` 将整幅场按子格中心采样，四个尺寸参数均为正整数。返回 `{ cols: gridCols*sx, rows: gridRows*sy, V: Float32Array, R: Uint8Array }`。数组按行优先排列，墨量按双线性插值、区域按最近邻取样。例如每个字符的六分区用 `sx=2, sy=3`，盲文用 `sx=2, sy=4`。
+
+### 统一绘制结果
+
+`marks(scene, t): Marks` 按 `skin.kind` 返回带判别字段的结果。各数组按索引配对，`a` 是 `[0,1]` 不透明度，`region` 对应当前色板的 `palette.regions?.[id] ?? palette.ink`。终端文本只输出字符。
+
+| `Marks.kind` | 字段与单位 |
+| --- | --- |
+| `dots` | 方格数 `cols, rows`，绘制数 `n`。`x, y, r, a: Float32Array`，`hl, region: Uint8Array`。`x, y` 以方格为单位，`r` 为半径，`hl` 为高光标记 |
+| `squares` | 方格数 `cols, rows`，绘制数 `n`。`x, y, size, a: Float32Array`，`region: Uint8Array`。`x, y` 为方格单位的中心，`size` 为边长 |
+| `glyphs` | 字符格数 `cols, rows`，`cellAspect: number` 固定为 `0.5`，`font: 'mono'`。`chars: string[]`、`a: Float32Array`、`region, bold: Uint8Array` 均有 `cols*rows` 项，行优先。空格留白，`bold` 非零表示粗体 |
+
+| `skin.kind` | 状态与结果 |
+| --- | --- |
+| `dots` | 返回 `dots`。原有 `dots(scene, frame): DotList` 继续提供相同的坐标、半径、高光与不透明度 |
+| `ascii` | 返回 `glyphs`。列数等于配方列数，行数为 `round(grid.rows/2)`。取上下两格的平均墨量，最后剩一行时单独取样。低于 `skin.thr` 填空格，其余取 `floor(墨量 × 阶梯长度)` 对应的字符，最大取末项。区域取墨量较大的一格，相同取上格 |
+| `squares`、`ascii-outline`、`microdot`、`text` | 配方可解析和往返保存，渲染时报告 `style X is not implemented yet`。`microdot` 的输出契约为 `glyphs`，`chars` 保存 U+2800 起的盲文字符 |
+
+图片来源的 `dots` 可导出 SVG、PNG、HTML、TXT。程序化来源与 `ascii` 风格当前可导出 TXT。其他扩展名会报错，例如 `style ascii: .png export comes in a later version; use .txt`。
 
 当 `detail` 或 `edge` 大于零时，先对当前帧的 `V` 横向、纵向各取一次半径为 2 的均值，得到 5 × 5 模糊值 `blur`。边界按实际覆盖的格数取平均。对每个 `V > 0.003` 的格子，令 `g = min(1, hypot(GX, GY) × 0.5)`，将墨值更新为 `clamp(V + detail × (V − blur) + edge × g², 0, 1)`。两项均为零时直接返回原墨值。
 
@@ -132,13 +201,13 @@ const adaptive = toSVG(recipe, t, { theme: 'auto' });
 
 ### 导出列数
 
-`resampleRecipe(recipe, cols)` 从已有配方生成指定列数的配方，按像素覆盖面积分别平均 `lum`、`mask` 和 `hl`，最后舍入为字节。新行数是原行数乘以新旧列数之比，四舍五入且至少为 1。其余配方字段随结果保留。列数须为正整数，和原配方相同时可直接复用，超过原列数会报错。
+`resampleRecipe(recipe, cols)` 的列数须为正整数。新行数是原行数乘以新旧列数之比，四舍五入且至少为 1。图片按像素覆盖面积分别平均 `lum`、`mask` 和 `hl`，最后舍入为字节，`region` 按最近邻保留原编号。图片列数超过原尺寸时报错。程序化配方只更新 `grid`，可放大或缩小。其余字段随结果保留，列数相同时可直接复用原配方。
 
 `inkshoal render` 的 `--cols N` 对 SVG、PNG、HTML 和 TXT 都生效。例如 `--cols 72 --theme auto` 可生成适合嵌入 README 的双主题 SVG。重新对原图执行 `ingest` 可以获得更高的取样分辨率。
 
 ### 终端文本
 
-`toText(scene, frame, {mode})` 返回固定宽度的多行字符串，每行均为 `scene.cols` 个字符，以 `\n` 分隔，保留末列空白。`render -o image.txt` 默认选择 `braille`。每个 U+2800–U+28FF 字符覆盖已定调墨场 `Tf` 的 2 × 4 个采样点。此模式在静态墨场的采样网格上应用同一增强公式，再用 4 × 4 Bayer 有序抖动，输出 `ceil(fh / 4)` 行。底部不足四行的点保持空白。
+`toText(scene, frame, {mode})` 返回多行字符串，每行均为 `scene.cols` 个字符，以 `\n` 分隔，保留末列空白。`ascii` 风格按行直接输出 `glyphs.chars`。`dots` 风格才由 `--text braille|ascii` 选择转换方式，缺省 `braille`。每个 U+2800–U+28FF 字符覆盖该帧已定调墨场 `Tf` 的 2 × 4 个采样点。此模式在场的采样网格上应用同一增强公式，再用 4 × 4 Bayer 有序抖动，输出 `ceil(fh / 4)` 行。底部不足四行的点保持空白。
 
 `--text ascii` 从当前采样帧的 `V` 取墨值，用亮度坡上的一个 ASCII 字符表示一格。纵向每两格取均值，剩余的单行单独取样，输出 `ceil(rows / 2)` 行，以补偿终端字符约 1∶2 的宽高比。两种模式都按所选场景定调，`--theme paper` 默认取暗部着墨。TXT 的 `auto` 使用深色场景。
 

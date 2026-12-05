@@ -1,5 +1,6 @@
 import { enhanceInk } from '../enhance';
-import type { Frame } from '../frame';
+import { fieldForFrame, type Frame } from '../frame';
+import { marksForFrame } from '../marks';
 import type { Scene } from '../scene';
 
 export type TextMode = 'braille' | 'ascii';
@@ -13,9 +14,10 @@ const BAYER = [
 ];
 const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
 
-function braille(scene: Scene): string {
-  const { fw, fh, Tf } = scene, lines: string[] = [];
-  const ink = enhanceInk(Tf, scene.GXf, scene.GYf, fw, scene.look);
+function braille(scene: Scene, frame: Frame): string {
+  const { fw, fh } = scene, lines: string[] = [];
+  const { Tf, GXf, GYf } = fieldForFrame(scene, frame);
+  const ink = enhanceInk(Tf, GXf, GYf, fw, scene.look);
   const thresholds = BAYER.map(rank => Math.max(scene.recipe.skin.thr, (rank + 0.5) / 16));
   for (let y = 0; y < fh; y += 4) {
     let line = '';
@@ -50,7 +52,14 @@ function ascii(scene: Scene, frame: Frame): string {
 }
 
 export function toText(scene: Scene, frame: Frame, opts: { mode: TextMode } = { mode: 'braille' }): string {
-  if (opts.mode === 'braille') return braille(scene);
+  if (scene.recipe.skin.kind !== 'dots') {
+    const m = marksForFrame(scene, frame);
+    if (m.kind !== 'glyphs') throw new Error('text export requires glyph marks');
+    const lines: string[] = [];
+    for (let i = 0; i < m.chars.length; i += m.cols) lines.push(m.chars.slice(i, i + m.cols).join(''));
+    return lines.join('\n');
+  }
+  if (opts.mode === 'braille') return braille(scene, frame);
   if (opts.mode === 'ascii') return ascii(scene, frame);
   throw new RangeError('text mode: expected braille or ascii');
 }

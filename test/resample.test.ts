@@ -7,6 +7,7 @@ const nun = parseRecipe(readFileSync(new URL('../fixtures/nun.recipe.json', impo
 const channels = ['lum', 'mask', 'hl'] as const;
 
 it('halves the nun grid and preserves the mean of every channel within byte rounding', () => {
+  if (!nun.field) throw new Error('expected the archived image field');
   const small = resampleRecipe(nun, 70);
   expect(small.grid).toEqual({ cols: 70, rows: 70 });
   expect(small.field).toMatchObject({ w: 140, h: 140 });

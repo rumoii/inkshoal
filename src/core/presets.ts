@@ -4,11 +4,17 @@ function choice<T>(value: T, description: string) {
 
 export const motionPresets = {
   still: choice({ sway: [], breath: { amp: 0 }, drip: [], assemble: { dur: 0, spread: 0 } },
-    '关闭呼吸、进场、摆动和滴落。'),
+    '关闭呼吸、进场、摆动和滴落，并冻结程序化来源。'),
   breathe: choice({ breath: { amp: 1, period: 10 } }, '以标准幅度呼吸，每轮 10 秒。'),
   'breathe-slow': choice({ breath: { amp: 1, period: 16 } }, '以标准幅度缓慢呼吸，每轮 16 秒。'),
   'breathe-subtle': choice({ breath: { amp: 0.5, period: 10 } }, '以一半幅度呼吸，每轮 10 秒。'),
   assemble: choice({ assemble: { dur: 1.6, spread: 0.55 } }, '墨点分批进场并聚拢。'),
+  flow: choice({ speed: 1 }, '程序化来源按实时速度变化，可与呼吸、进场组合。'),
+};
+
+export const styles = {
+  dots: '圆点。', squares: '方块（预留）。', ascii: 'ASCII 亮度阶梯。', 'ascii-outline': '字符轮廓（预留）。',
+  microdot: '盲文微点（预留）。', text: '文字填充（预留）。',
 };
 
 export const interactionPresets = {
@@ -47,6 +53,7 @@ export function optionGroups(): Record<string, Record<string, OptionInfo>> {
       '--no-ripple': { description: '关闭点击涟漪。' },
     },
     外观: {
+      '--style': { description: '选择 gen 或 render 的绘制风格。', values: styles },
       '--theme': { description: '设置配方主题和改色的目标色板。', values: themes },
       '--ink': { description: '用 #RRGGBB 设置目标色板的墨色。' },
       '--bg': { description: '用 #RRGGBB 设置目标色板的背景色。' },
@@ -54,19 +61,24 @@ export function optionGroups(): Record<string, Record<string, OptionInfo>> {
       '--dot-size': { description: '设置墨点半径，保留各主题的相对倍率。', values: descriptions(dotSizes) },
       '--texture': { description: '控制背景隐纹。', values: descriptions(switches) },
       '--controls': { description: '控制 HTML 页面的控件。', values: descriptions(switches) },
-      '--black': { description: 'ingest 设置黑场，取 0 到 1 之间且小于白场的数。' },
-      '--white': { description: 'ingest 设置白场，取 0 到 1 之间且大于黑场的数。' },
-      '--gamma': { description: 'ingest 设置正数 gamma 以调节中间调。' },
-      '--seed': { description: 'ingest 设置随机种子，取安全整数。' },
+      '--black': { description: 'ingest、gen 设置黑场，取 0 到 1 之间且小于白场的数。' },
+      '--white': { description: 'ingest、gen 设置白场，取 0 到 1 之间且大于黑场的数。' },
+      '--gamma': { description: 'ingest、gen 设置正数 gamma 以调节中间调。' },
+      '--seed': { description: 'ingest、gen 设置随机种子，取安全整数。' },
+      '--param': { description: 'gen 的数值参数，按 name=value 重复传入。' },
+      '--lum': { description: 'gen expr 的亮度表达式，必填。' },
+      '--mask': { description: 'gen expr 的遮罩表达式，省略时亮度大于零处取一。' },
+      '--region': { description: 'gen expr 的区域编号表达式，省略时取一。' },
       '--patch': { description: '从 JSON 对象文件覆盖最终配方，嵌套对象按键合并，数组整体替换。' },
     },
     导出: {
       '--output': { description: '用 -o 或 --output 指定输出文件，render 按扩展名导出 SVG、PNG、HTML 或 TXT。' },
       '--transparent': { description: 'SVG、PNG 使用透明背景，同时去掉隐纹点。' },
-      '--size': { description: '指定 SVG、PNG 画布的像素宽高，例如 512x512。' },
+      '--size': { description: 'render 指定 SVG、PNG 画布像素宽高。gen 按每格 8 像素换算，与 --cols、--rows 互斥。' },
       '--fit': { description: '选择图案在指定尺寸内的缩放方式，默认 contain。', values: fits },
       '--cell-px': { description: '设置每格的像素数，与 --size 互斥。' },
-      '--cols': { description: '指定正整数列数，render 可保留或减少配方列数。' },
+      '--cols': { description: '指定正整数列数。图片配方只能维持或减少列数。' },
+      '--rows': { description: '指定 gen 的正整数行数，缺省取列数的一半并四舍五入。' },
       '--t': { description: '指定导出帧的时间，单位为秒。' },
       '--title': { description: '指定 HTML 页标题。' },
       '--text': { description: '选择 TXT 字符。', values: { braille: '使用盲文点阵。', ascii: '使用 ASCII 明暗字符。' } },
@@ -92,17 +104,22 @@ export function mergePatch(base: unknown, patch: unknown): unknown {
   return { ...base, ...Object.fromEntries(entries) };
 }
 
-function motionPatch(list: string) {
+function motionPatch(list: string, generated: boolean) {
   const words = new Set(list.split(',').map(word => selectWord(motionPresets, word.trim(), '--motion-preset')));
   if (words.has('still') && words.size > 1) throw new Error('--motion-preset: use still alone');
   if ([...words].filter(word => word.startsWith('breathe')).length > 1) {
     throw new Error('--motion-preset: choose only one of breathe, breathe-slow, breathe-subtle');
   }
-  return Object.assign({}, ...[...words].map(word => motionPresets[word].value));
+  if (words.has('flow') && !generated) throw new Error('--motion-preset: flow requires source.gen');
+  const motion = Object.assign({}, ...[...words].filter(word => word !== 'flow').map(word => motionPresets[word].value));
+  if (generated && (words.has('flow') || words.has('still'))) {
+    return { motion, source: { gen: { speed: words.has('flow') ? motionPresets.flow.value.speed : 0 } } };
+  }
+  return { motion };
 }
 
 type StringOption = 'motion-preset' | 'interact' | 'interact-strength' | 'theme' | 'ink' | 'bg' | 'hl'
-  | 'dot-size' | 'texture' | 'controls';
+  | 'dot-size' | 'texture' | 'controls' | 'style';
 export type RecipeOptions = Partial<Record<StringOption, string>> & { ripple?: boolean; 'no-ripple'?: boolean };
 
 function dotSizePatch(recipe: Record<string, unknown>, word: string) {
@@ -126,7 +143,7 @@ function dotSizePatch(recipe: Record<string, unknown>, word: string) {
 export function applyRecipeOptions(base: object, options: RecipeOptions): Record<string, unknown> {
   let recipe: Record<string, unknown> = { ...base };
   if (options['motion-preset'] !== undefined) {
-    recipe = mergePatch(recipe, { motion: motionPatch(options['motion-preset']) });
+    recipe = mergePatch(recipe, motionPatch(options['motion-preset'], isObject(recipe.source) && isObject(recipe.source.gen)));
   }
   if (options.interact !== undefined) {
     const mode = selectWord(interactionPresets, options.interact, '--interact');
@@ -141,6 +158,7 @@ export function applyRecipeOptions(base: object, options: RecipeOptions): Record
     recipe = mergePatch(recipe, { interaction: { ripple: options.ripple ?? false } });
   }
   if (options.theme !== undefined) recipe.theme = selectWord(themes, options.theme, '--theme');
+  if (options.style !== undefined) recipe = mergePatch(recipe, { skin: { kind: selectWord(styles, options.style, '--style') } });
   const colors: Record<string, string> = {};
   for (const key of ['ink', 'bg', 'hl'] as const) {
     const color = options[key];

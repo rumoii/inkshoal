@@ -128,8 +128,8 @@ export function buildField(img: ImageRGBA, opts: { cols: number; tone?: Tone }):
   return { w: fw, h: fh, lum: encodeChannel(lf), mask: encodeChannel(mf), hl: encodeChannel(hf) };
 }
 
-export function sobel(ink: Float32Array, w: number, h: number) {
-  const GXf = new Float32Array(w * h), GYf = new Float32Array(w * h);
+export function sobel(ink: Float32Array, w: number, h: number,
+  GXf = new Float32Array(w * h), GYf = new Float32Array(w * h)) {
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const i = y * w + x;

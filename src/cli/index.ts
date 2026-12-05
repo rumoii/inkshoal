@@ -4,10 +4,12 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync,
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildField, createScene, dots, parseRecipe, resampleRecipe, sample, serializeRecipe, stillTime, toSVG, toText,
-  type Recipe, type SVGOptions } from '../core';
+  type GenSource, type Recipe, type RecipeField, type SVGOptions } from '../core';
+import { checkExport } from '../core/marks';
+import { validParamName } from '../core/expression';
 import { applyRecipeOptions, fits, interactionPresets, isObject, mergePatch, motionPresets, optionGroups, selectWord,
   type RecipeOptions } from '../core/presets';
-import { DEFAULT_HL_AMT, DEFAULT_PALETTE, DEFAULT_SKIN, DEFAULT_TEXTURE, integer } from '../core/recipe';
+import { DEFAULT_HL_AMT, DEFAULT_PALETTE, DEFAULT_SKIN, DEFAULT_TEXTURE, genTypes, integer } from '../core/recipe';
 import { decodeImage } from './ffmpeg';
 import { renderHTML } from './html';
 import { svgToPNG, svgToRGBA } from './raster';
@@ -19,6 +21,7 @@ const recipeOptions = {
   'motion-preset': string, interact: string, 'interact-strength': string, ripple: flag, 'no-ripple': flag,
   theme: string, ink: string, bg: string, hl: string, 'dot-size': string, texture: string, controls: string, patch: string,
 };
+const creationOptions = { ...recipeOptions, output, cols: string, seed: string, black: string, white: string, gamma: string };
 
 function paths(positionals: string[], out: string | undefined) {
   if (positionals.length !== 1 || !out) throw new Error('Expected one input file and -o <output>');
@@ -70,24 +73,16 @@ function forFile(recipe: Recipe, saveControls: boolean): Recipe {
   return saveControls ? recipe : { ...recipe, controls: undefined };
 }
 
-async function ingest(args: string[]) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-    ...recipeOptions, output, cols: string, seed: string, motion: string, black: string, white: string, gamma: string,
-  } });
-  const { input, out } = paths(positionals, values.output);
-  const cols = integer(numberOption(values.cols, 140, '--cols'), '--cols', 1);
+function saveNewRecipe(out: string, grid: Recipe['grid'], source: Recipe['source'], field: RecipeField | undefined,
+  motion: unknown, values: RecipeOptions & { seed?: string; black?: string; white?: string; gamma?: string; patch?: string }) {
   const seed = integer(numberOption(values.seed, 7, '--seed'), '--seed');
   const overrides: Record<string, unknown> = {};
   for (const key of ['black', 'white', 'gamma'] as const) {
     if (values[key] !== undefined) overrides[key] = numberOption(values[key], 0, '--' + key);
   }
-  const baseMotion = motionPresets.still.value;
-  const motion = values.motion === undefined ? baseMotion : mergePatch(baseMotion, readObject(values.motion, '--motion'));
-  const img = extname(input).toLowerCase() === '.svg' ? await svgToRGBA(readFileSync(input)) : decodeImage(input);
-  const field = buildField(img, { cols });
   const { recipe, saveControls } = configure({
-    inkshoal: 1, seed, grid: { cols, rows: field.h / 2 }, field, skin: DEFAULT_SKIN,
-    tone: overrides, palette: DEFAULT_PALETTE, theme: 'dark', motion, source: { name: basename(input) },
+    inkshoal: 1, seed, grid, ...(field ? { field } : {}), skin: source.gen ? { ...DEFAULT_SKIN, kind: 'ascii' } : DEFAULT_SKIN,
+    tone: overrides, palette: DEFAULT_PALETTE, theme: 'dark', motion, source,
     hlAmt: DEFAULT_HL_AMT, texture: DEFAULT_TEXTURE,
     interaction: { mode: 'none', ripple: false, ...interactionPresets.none.value }, controls: true,
   }, values, false);
@@ -95,10 +90,59 @@ async function ingest(args: string[]) {
   console.log(`${out} (${recipe.grid.cols} × ${recipe.grid.rows} cells)`);
 }
 
+async function ingest(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { ...creationOptions, motion: string } });
+  const { input, out } = paths(positionals, values.output);
+  const cols = integer(numberOption(values.cols, 140, '--cols'), '--cols', 1);
+  const baseMotion = motionPresets.still.value;
+  const motion = values.motion === undefined ? baseMotion : mergePatch(baseMotion, readObject(values.motion, '--motion'));
+  const img = extname(input).toLowerCase() === '.svg' ? await svgToRGBA(readFileSync(input)) : decodeImage(input);
+  const field = buildField(img, { cols });
+  saveNewRecipe(out, { cols, rows: field.h / 2 }, { name: basename(input) }, field, motion, values);
+}
+
+function pixelSize(size: string) {
+  const match = /^(\d+)x(\d+)$/.exec(size);
+  if (!match) throw new Error('--size: use WIDTHxHEIGHT in pixels, for example 512x512');
+  return { width: integer(Number(match[1]), '--size', 1), height: integer(Number(match[2]), '--size', 1) };
+}
+
+function genGrid(values: { size?: string; cols?: string; rows?: string }) {
+  if (values.size !== undefined) {
+    if (values.cols !== undefined || values.rows !== undefined) throw new Error('--size cannot be combined with --cols or --rows');
+    const { width, height } = pixelSize(values.size);
+    return { cols: Math.max(1, Math.round(width / 8)), rows: Math.max(1, Math.round(height / 8)) };
+  }
+  const cols = integer(numberOption(values.cols, 100, '--cols'), '--cols', 1);
+  return { cols, rows: integer(numberOption(values.rows, Math.round(cols / 2), '--rows'), '--rows', 1) };
+}
+
+function generate(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+    ...creationOptions, rows: string, size: string, style: string, param: { type: 'string', multiple: true },
+    lum: string, mask: string, region: string,
+  } });
+  const type = genTypes.find(type => type === positionals[0]);
+  if (!type || positionals.length !== 1 || !values.output) throw new Error('gen: use gen <' + genTypes.join('|') + '> -o <recipe.json>');
+  if (type === 'expr' && values.lum === undefined) throw new Error('gen expr requires --lum');
+  const gen: GenSource = { type, speed: 0 };
+  for (const key of ['lum', 'mask', 'region'] as const) {
+    if (values[key] === undefined) continue;
+    if (type !== 'expr') throw new Error('--' + key + ': only gen expr accepts channel expressions');
+    gen[key] = values[key];
+  }
+  if (values.param) gen.params = Object.fromEntries(values.param.map(pair => {
+    const match = /^([^=]+)=(.+)$/.exec(pair);
+    if (!match || !validParamName(match[1])) throw new Error('--param: expected name=number with a distinct variable name');
+    return [match[1], numberOption(match[2], 0, '--param')];
+  }));
+  saveNewRecipe(values.output, genGrid(values), { name: type, gen }, undefined, motionPresets.still.value, values);
+}
+
 async function render(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     ...recipeOptions, output, t: string, 'cell-px': string, cols: string, text: string, title: string,
-    transparent: flag, size: string, fit: string,
+    transparent: flag, size: string, fit: string, style: string,
   } });
   const { input, out } = paths(positionals, values.output);
   const ext = extname(out).toLowerCase();
@@ -106,11 +150,12 @@ async function render(args: string[]) {
   if (existsSync(out) && !relative(realpathSync(input), realpathSync(out))) {
     throw new Error('-o: choose an output path different from the input recipe');
   }
+  const { recipe: original, saveControls } = configure(readObject(input, 'input recipe'), values);
+  checkExport(original, ext);
   if (ext === '.html' || ext === '.txt') {
     const imageOption = (['transparent', 'size', 'fit'] as const).find(key => values[key] !== undefined);
     if (imageOption) throw new Error(`--${imageOption}: choose an .svg or .png output`);
   }
-  const { recipe: original, saveControls } = configure(readObject(input, 'input recipe'), values);
   const recipe = resampleRecipe(original, numberOption(values.cols, original.grid.cols, '--cols'));
   const theme = recipe.theme;
   if (ext === '.html') {
@@ -122,9 +167,7 @@ async function render(args: string[]) {
   const svgOptions: Omit<SVGOptions, 'theme'> = { background: !values.transparent };
   if (values['cell-px'] !== undefined) svgOptions.cellPx = numberOption(values['cell-px'], 6, '--cell-px');
   if (values.size !== undefined) {
-    const match = /^(\d+)x(\d+)$/.exec(values.size);
-    if (!match) throw new Error('--size: use WIDTHxHEIGHT in pixels, for example 512x512');
-    svgOptions.size = { width: Number(match[1]), height: Number(match[2]) };
+    svgOptions.size = pixelSize(values.size);
   }
   if (values.fit !== undefined) svgOptions.fit = selectWord(fits, values.fit, '--fit');
   const artwork = values.transparent ? { ...recipe, texture: { ...recipe.texture, on: false } } : recipe;
@@ -139,7 +182,7 @@ async function render(args: string[]) {
     const mode = values.text ?? 'braille';
     if (mode !== 'braille' && mode !== 'ascii') throw new Error('--text: expected braille or ascii');
     writeOutput(out, toText(scene, frame, { mode }));
-    console.log(`${out} (${scene.cols} columns, ${mode})`);
+    console.log(`${out} (${scene.cols} columns, ${recipe.skin.kind === 'dots' ? mode : recipe.skin.kind})`);
     return;
   }
   const list = dots(scene, frame);
@@ -151,6 +194,7 @@ async function render(args: string[]) {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'ingest') return ingest(args);
+  if (command === 'gen') return generate(args);
   if (command === 'render') return render(args);
   if (command === 'options') {
     const { values } = parseArgs({ args, options: { json: flag } });
@@ -165,7 +209,7 @@ async function main() {
     }
     return;
   }
-  throw new Error('Usage: inkshoal ingest <image> -o <recipe.json> | render <recipe.json> -o <out.svg|out.png|out.html|out.txt> | options [--json]');
+  throw new Error('Usage: inkshoal ingest <image> -o <recipe.json> | gen <type> -o <recipe.json> | render <recipe.json> -o <out.svg|out.png|out.html|out.txt> | options [--json]');
 }
 
 main().catch((err: unknown) => {

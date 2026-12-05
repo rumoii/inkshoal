@@ -1,5 +1,5 @@
 import { encodeBytes } from './field';
-import { integer, type Recipe } from './recipe';
+import { integer, type GeneratedRecipe, type ImageRecipe, type Recipe } from './recipe';
 
 function areaAverage(encoded: string, sw: number, sh: number, w: number, h: number): string {
   const source = atob(encoded), result = new Uint8Array(w * h);
@@ -26,18 +26,33 @@ function areaAverage(encoded: string, sw: number, sh: number, w: number, h: numb
   return encodeBytes(result);
 }
 
+function nearestRegions(encoded: string, sw: number, sh: number, w: number, h: number): string {
+  const source = atob(encoded), result = new Uint8Array(w * h);
+  for (let y = 0, i = 0; y < h; y++) {
+    const row = Math.floor((y + .5) * sh / h) * sw;
+    for (let x = 0; x < w; x++, i++) result[i] = source.charCodeAt(row + Math.floor((x + .5) * sw / w));
+  }
+  return encodeBytes(result);
+}
+
+export function resampleRecipe(recipe: ImageRecipe, cols: number): ImageRecipe;
+export function resampleRecipe(recipe: GeneratedRecipe, cols: number): GeneratedRecipe;
+export function resampleRecipe(recipe: Recipe, cols: number): Recipe;
 export function resampleRecipe(recipe: Recipe, cols: number): Recipe {
   integer(cols, 'cols', 1);
-  if (cols > recipe.grid.cols) throw new RangeError(`cols: cannot upscale from ${recipe.grid.cols} to ${cols}`);
   if (cols === recipe.grid.cols) return recipe;
   const rows = Math.max(1, Math.round(recipe.grid.rows * cols / recipe.grid.cols));
+  const grid = { ...recipe.grid, cols, rows };
+  if (!recipe.field) return { ...recipe, grid };
+  if (cols > recipe.grid.cols) throw new RangeError(`cols: cannot upscale from ${recipe.grid.cols} to ${cols}`);
   const f = recipe.field, w = 2 * cols, h = 2 * rows;
   return {
     ...recipe,
-    grid: { ...recipe.grid, cols, rows },
+    grid,
     field: { ...f, w, h,
       lum: areaAverage(f.lum, f.w, f.h, w, h),
       mask: areaAverage(f.mask, f.w, f.h, w, h),
-      hl: areaAverage(f.hl, f.w, f.h, w, h) },
+      hl: areaAverage(f.hl, f.w, f.h, w, h),
+      ...(f.region === undefined ? {} : { region: nearestRegions(f.region, f.w, f.h, w, h) }) },
   };
 }

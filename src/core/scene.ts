@@ -1,13 +1,13 @@
-import { decodeChannel, sobel } from './field';
 import { prepareEmitter } from './motion';
 import type { Recipe, SceneTheme } from './recipe';
-import { clamp, rng, TAU, vnoise } from './rng';
+import { rng, TAU, vnoise } from './rng';
+import { createFieldSampler } from './scene-field';
 
 export type Scene = ReturnType<typeof createScene>;
 
 export function createScene(recipe: Recipe, opts: { theme?: SceneTheme } = {}) {
   const { cols, rows } = recipe.grid, n = cols * rows;
-  const { w: fw, h: fh } = recipe.field;
+  const fw = cols * 2, fh = rows * 2;
   const theme = opts.theme ?? (recipe.theme === 'auto' ? 'dark' : recipe.theme);
   const palette = recipe.palette[theme];
   const look = {
@@ -15,15 +15,7 @@ export function createScene(recipe: Recipe, opts: { theme?: SceneTheme } = {}) {
     dotScale: palette.dotScale ?? recipe.skin.dotScale, alphaCurve: palette.alphaCurve ?? recipe.skin.alphaCurve,
     detail: palette.detail ?? 0, edge: palette.edge ?? 0,
   };
-  const { black, white, gamma } = look.tone, span = Math.max(0.02, white - black);
-  const { invert } = palette;
-  const lum = decodeChannel(recipe.field.lum), mask = decodeChannel(recipe.field.mask);
-  const Tf = lum.map((value, i) => {
-    const adjusted = (invert ? white - value : value - black) / span;
-    return Math.pow(clamp(adjusted, 0, 1), gamma) * mask[i];
-  });
-  const Hf = decodeChannel(recipe.field.hl);
-  const gradients = sobel(Tf, fw, fh);
+  const fieldAt = createFieldSampler(recipe, look.tone, palette.invert);
   const dth = new Float32Array(n), tex = new Float32Array(n);
   const offX = new Float32Array(n), offY = new Float32Array(n), delay = new Float32Array(n);
   const random = rng(recipe.seed);
@@ -38,5 +30,5 @@ export function createScene(recipe: Recipe, opts: { theme?: SceneTheme } = {}) {
     tex[i] = grain > 0.55 ? (grain - 0.55) / 0.45 : 0;
   }
   const emitters = recipe.motion.drip.map((d, i) => prepareEmitter(d, recipe.seed, i));
-  return { recipe, theme, look, cols, rows, fw, fh, Tf, Hf, ...gradients, dth, tex, offX, offY, delay, emitters };
+  return { recipe, theme, look, cols, rows, fw, fh, ...fieldAt(0), fieldAt, dth, tex, offX, offY, delay, emitters };
 }

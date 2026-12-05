@@ -1,4 +1,5 @@
 import type { Frame } from '../frame';
+import type { DotMarks } from '../marks';
 import type { Scene } from '../scene';
 
 export type DotList = {
@@ -7,6 +8,15 @@ export type DotList = {
 };
 
 export function dots(scene: Scene, frame: Frame): DotList {
+  return collectDots(scene, frame);
+}
+
+export function dotMarks(scene: Scene, frame: Frame): DotMarks {
+  const region = new Uint8Array(frame.R.length), list = collectDots(scene, frame, region);
+  return { kind: 'dots', cols: scene.cols, rows: scene.rows, ...list, region: region.subarray(0, list.n) };
+}
+
+function collectDots(scene: Scene, frame: Frame, region?: Uint8Array): DotList {
   const { skin, texture } = scene.recipe;
   const { dotScale, alphaCurve } = scene.look;
   const size = frame.V.length;
@@ -31,6 +41,7 @@ export function dots(scene: Scene, frame: Frame): DotList {
     r[n] = ink * 0.5 * dotScale;
     a[n] = opacity;
     hl[n] = Number(highlight);
+    if (region) region[n] = frame.R[i];
     n++;
   }
   return { n, x: x.subarray(0, n), y: y.subarray(0, n), r: r.subarray(0, n), a: a.subarray(0, n), hl: hl.subarray(0, n) };

@@ -6,7 +6,7 @@ import * as core from '../src/core';
 
 it('exports only the v1 runtime API', () => {
   expect(Object.keys(core).sort()).toEqual([
-    'RecipeError', 'buildField', 'createScene', 'dots', 'parseRecipe', 'resampleRecipe', 'sample', 'serializeRecipe',
+    'RecipeError', 'buildField', 'createScene', 'dots', 'marks', 'parseRecipe', 'resampleRecipe', 'sample', 'sampleSub', 'serializeRecipe',
     'stillTime', 'toSVG', 'toText',
   ]);
 });

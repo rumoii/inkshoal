@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, existsSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, existsSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -15,14 +17,16 @@ let script: string, dir: string;
 const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 'missing.json',
   'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt',
   'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json',
-  'rebuilt.json', 'transparent.json', 'transparent.png', 'adaptive.svg', 'layout.json', 'layout.png'];
+  'rebuilt.json', 'transparent.json', 'transparent.png', 'adaptive.svg', 'layout.json', 'layout.png',
+  'resvg.wasm', 'wave.json', 'expr.json', 'glyphs.txt', 'gen-patch.json'];
 
 beforeAll(() => {
   // Run the current entry point even on a fresh checkout before pnpm build.
-  dir = mkdtempSync(join(root, 'node_modules', '.inkshoal-cli-'));
+  dir = mkdtempSync(join(tmpdir(), 'inkshoal-cli-'));
   script = join(dir, 'cli.mjs');
   buildSync({ entryPoints: [join(root, 'src/cli/index.ts')], bundle: true, outfile: script,
-    platform: 'node', format: 'esm', target: 'node20', packages: 'external' });
+    platform: 'node', format: 'esm', target: 'node20' });
+  copyFileSync(createRequire(import.meta.url).resolve('@resvg/resvg-wasm/index_bg.wasm'), join(dir, 'resvg.wasm'));
 });
 
 afterAll(() => {
@@ -60,6 +64,64 @@ it('reports missing ffmpeg on exactly one stderr line and leaves no output', () 
   expect(existsSync(out)).toBe(false);
 });
 
+it('creates a still wave, applies source flow and writes ASCII via a render style override', () => {
+  const out = join(dir, 'wave.json'), txt = join(dir, 'glyphs.txt');
+  expect(cli('gen', 'wave', '-o', out).stderr).toBe('');
+  const first = readFileSync(out, 'utf8');
+  expect(JSON.parse(first)).toMatchObject({ grid: { cols: 100, rows: 50 }, source: { gen: { type: 'wave', speed: 0 } },
+    skin: { kind: 'ascii' }, motion: { breath: { amp: 0 }, assemble: { dur: 0 } } });
+  expect(cli('gen', 'wave', '-o', out).status).toBe(0);
+  expect(readFileSync(out, 'utf8')).toBe(first);
+  expect(cli('gen', 'wave', '-o', out, '--cols', '17', '--rows', '7', '--param', 'freq=4', '--param', 'amp=.4',
+    '--motion-preset', 'flow', '--style', 'dots').stderr).toBe('');
+  expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject({ grid: { cols: 17, rows: 7 }, skin: { kind: 'dots' },
+    source: { gen: { params: { freq: 4, amp: .4 }, speed: 1 } } });
+  expect(cli('render', out, '--style', 'ascii', '-o', txt).stderr).toBe('');
+  const glyphs = readFileSync(txt, 'utf8');
+  expect(glyphs.trim()).not.toBe('');
+  expect(glyphs.split('\n').map(s => s.length)).toEqual([17, 17, 17, 17]);
+  expect(glyphs).toMatch(/^[ .:\-=+*#%@\n]+$/);
+});
+
+it('creates expr from pixel size, honors explicit options then patch, and rejects unsupported exports atomically', () => {
+  const out = join(dir, 'expr.json'), txt = join(dir, 'glyphs.txt'), patch = join(dir, 'gen-patch.json');
+  writeFileSync(patch, '{"skin":{"ramp":" @"},"source":{"gen":{"speed":2}}}');
+  const result = cli('gen', 'expr', '-o', out, '--size', '80x40', '--lum', 'x<cut?0:1', '--mask', '1',
+    '--region', '4', '--param', 'cut=.5', '--seed', '42', '--motion-preset', 'flow', '--patch', patch,
+    '--black', '0', '--gamma', '1', '--ink', '#123456');
+  expect(result.stderr).toBe('');
+  const saved = readFileSync(out, 'utf8');
+  expect(JSON.parse(saved)).toMatchObject({ grid: { cols: 10, rows: 5 }, seed: 42, tone: { black: 0, gamma: 1 },
+    palette: { dark: { ink: '#123456' } }, source: { gen: { speed: 2, mask: '1', region: '4' } } });
+  expect(cli('render', out, '-o', txt).status).toBe(0);
+  expect(readFileSync(txt, 'utf8')).toBe(Array(3).fill('     @@@@@').join('\n'));
+  for (const ext of ['png', 'svg', 'html']) {
+    const dest = join(dir, 'invalid.' + ext), result = cli('render', out, '-o', dest);
+    expect(result.stderr.trim()).toBe('style ascii: .' + ext + ' export comes in a later version; use .txt');
+    expect(result.status).toBe(1);
+    expect(existsSync(dest)).toBe(false);
+  }
+  const genDots = cli('render', out, '--style', 'dots', '-o', join(dir, 'invalid.png'));
+  expect(genDots.status).toBe(1);
+  expect(genDots.stderr.trim()).toBe('style dots: .png export comes in a later version; use .txt');
+  const reserved = cli('render', out, '--style', 'squares', '-o', txt);
+  expect(reserved.status).toBe(1);
+  expect(reserved.stderr.trim()).toBe('style squares is not implemented yet');
+  expect(readFileSync(txt, 'utf8')).toBe(Array(3).fill('     @@@@@').join('\n'));
+  for (const [type, args, hint] of [
+    ['expr', [], '--lum'], ['expr', ['--lum', 'x.y'], 'source.gen.lum'],
+    ['wave', ['--lum', '1'], '--lum'], ['wave', ['--mask', '1'], '--mask'],
+    ['wave', ['--region', '1'], '--region'], ['wave', ['--size', '8x8', '--rows', '1'], '--size'],
+    ['wave', ['--size', '8x8', '--cols', '1'], '--size'], ['wave', ['--param', 'k=NaN'], '--param'],
+  ] as const) {
+    const failure = cli('gen', type, '-o', out, ...args);
+    expect(failure.status).toBe(1);
+    expect(failure.stderr.trim().split(/\r?\n/)).toHaveLength(1);
+    expect(failure.stderr).toContain(hint);
+    expect(readFileSync(out, 'utf8')).toBe(saved);
+  }
+});
+
 it.each(['svg', 'png'])('keeps paper ink in a black eye on a transparent %s', async format => {
   // The cropped black body reaches into the corner swatches, but its four tips are transparent.
   const face = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
@@ -93,6 +155,7 @@ it('ingests transparent SVG and renders SVG and PNG entirely through the CLI wit
     interaction: { mode: 'none', ripple: false, radius: 14, strength: 1, spring: 6 },
     motion: { sway: [], drip: [], breath: { amp: 0 }, assemble: { dur: 0, spread: 0 } } });
   expect(r.source).toEqual({ name: 'input.svg' });
+  if (!r.field) throw new Error('ingest must produce an image field');
   const lum = Buffer.from(r.field.lum, 'base64'), mask = Buffer.from(r.field.mask, 'base64');
   expect([lum[0], mask[0], lum[6 * 24 + 12], mask[6 * 24 + 12]]).toEqual([0, 0, 0, 255]);
   const still = cli('render', recipe, '-o', png, '--theme', 'paper', '--cell-px', '3');
@@ -368,7 +431,8 @@ it('lists the same four groups, words and Chinese descriptions in options and op
   const groups = JSON.parse(json.stdout);
   expect(Object.keys(groups)).toEqual(['动效', '交互', '外观', '导出']);
   const expected = {
-    '--motion-preset': ['still', 'breathe', 'breathe-slow', 'breathe-subtle', 'assemble'],
+    '--motion-preset': ['still', 'breathe', 'breathe-slow', 'breathe-subtle', 'assemble', 'flow'],
+    '--style': ['dots', 'squares', 'ascii', 'ascii-outline', 'microdot', 'text'],
     '--interact': ['none', 'vortex', 'repel', 'scatter', 'lens'], '--interact-strength': ['gentle', 'normal', 'strong'],
     '--dot-size': ['small', 'normal', 'large'], '--theme': ['dark', 'paper', 'auto'], '--fit': ['contain', 'cover'],
     '--texture': ['on', 'off'], '--controls': ['on', 'off'], '--ripple': [], '--no-ripple': [],
