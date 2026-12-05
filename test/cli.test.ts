@@ -9,7 +9,7 @@ import { buildSync } from 'esbuild';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { svgToPNG } from '../src/cli/raster';
 import { decodeImage } from '../src/cli/ffmpeg';
-import { createScene, parseRecipe, sample, stillTime, toSVG } from '../src/core';
+import { createScene, marks, parseRecipe, sample, sampleSub, stillTime, toSVG } from '../src/core';
 import { pattern } from './pattern';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -89,13 +89,15 @@ it('creates a still wave, applies source flow and writes ASCII via a render styl
 
 it('creates expr from pixel size, honors explicit options then patch, and rejects unsupported exports atomically', () => {
   const out = join(dir, 'expr.json'), txt = join(dir, 'glyphs.txt'), patch = join(dir, 'gen-patch.json');
-  writeFileSync(patch, '{"skin":{"ramp":" @"},"source":{"gen":{"speed":2}}}');
+  expect(cli('gen', 'expr', '--lum', '1', '--gamma', '.9', '-o', out).status).toBe(0);
+  expect(JSON.parse(readFileSync(out, 'utf8')).tone).toEqual({ black: 0, white: 1, gamma: .9 });
+  writeFileSync(patch, '{"skin":{"ramp":" @"},"source":{"gen":{"speed":2}},"tone":{"gamma":0.75}}');
   const result = cli('gen', 'expr', '-o', out, '--size', '80x40', '--lum', 'x<cut?0:1', '--mask', '1',
     '--region', '4', '--param', 'cut=.5', '--seed', '42', '--motion-preset', 'flow', '--patch', patch,
-    '--black', '0', '--gamma', '1', '--ink', '#123456');
+    '--black', '.02', '--white', '.95', '--gamma', '.9', '--ink', '#123456');
   expect(result.stderr).toBe('');
   const saved = readFileSync(out, 'utf8');
-  expect(JSON.parse(saved)).toMatchObject({ grid: { cols: 10, rows: 5 }, seed: 42, tone: { black: 0, gamma: 1 },
+  expect(JSON.parse(saved)).toMatchObject({ grid: { cols: 10, rows: 5 }, seed: 42, tone: { black: .02, white: .95, gamma: .75 },
     palette: { dark: { ink: '#123456' } }, source: { gen: { speed: 2, mask: '1', region: '4' } } });
   expect(cli('render', out, '-o', txt).status).toBe(0);
   expect(readFileSync(txt, 'utf8')).toBe(Array(3).fill('     @@@@@').join('\n'));
@@ -114,15 +116,37 @@ it('creates expr from pixel size, honors explicit options then patch, and reject
 });
 
 it.each([
-  ['wave', 'ascii'], ['expr', 'ascii'], ['helix', 'microdot'], ['rain', 'text'],
-  ['sphere', 'ascii'], ['torus', 'ascii-outline'], ['loader', 'microdot'],
-])('selects the catalog style for gen %s', (source, kind) => {
+  ['wave', 'ascii', 1], ['expr', 'ascii', 1], ['helix', 'microdot', 1], ['rain', 'text', .8],
+  ['sphere', 'ascii', .8], ['torus', 'ascii-outline', .8], ['loader', 'microdot', .8],
+] as const)('selects the catalog style and tone for gen %s', (source, kind, gamma) => {
   const out = join(dir, 'catalog.json');
   expect(cli('gen', source, '-o', out, ...(source === 'expr' ? ['--lum', '1'] : [])).stderr).toBe('');
   const saved = JSON.parse(readFileSync(out, 'utf8'));
   expect(saved.skin.kind).toBe(kind);
+  expect(saved.tone).toEqual({ black: 0, white: 1, gamma });
   if (source === 'loader') expect(saved.grid).toEqual({ cols: 16, rows: 8 });
   if (['rain', 'helix', 'loader'].includes(source)) expect(saved.palette.paper.invert).toBe(false);
+});
+
+it('keeps at least 90% of the masked sphere inked across themes and light angles', () => {
+  const out = join(dir, 'catalog.json');
+  function sphere(...options: string[]) {
+    expect(cli('gen', 'sphere', '-o', out, ...options).status).toBe(0);
+    return parseRecipe(readFileSync(out, 'utf8'));
+  }
+  const frozen = sphere(), moving = sphere('--motion-preset', 'flow');
+  for (const theme of ['dark', 'paper'] as const) {
+    for (const [recipe, t] of [[frozen, stillTime(frozen)], [moving, 1.25], [moving, 3.5]] as const) {
+      const scene = createScene(recipe, { theme }), glyphs = marks(scene, t);
+      if (glyphs.kind !== 'glyphs') throw new Error('expected ASCII sphere');
+      const { mask } = sampleSub(scene, t, glyphs.cols, glyphs.rows, 1, 1, true);
+      const inside = glyphs.chars.filter((_, i) => mask[i] >= .5);
+      const inked = glyphs.chars.filter((c, i) => mask[i] >= .5 && c !== ' ' && glyphs.a[i] > 0);
+      // Reserve up to a tenth of the silhouette for blank highlights on paper.
+      expect(inked.length / inside.length, theme + ' at ' + t).toBeGreaterThanOrEqual(.90);
+      expect(new Set(inked).size).toBeGreaterThanOrEqual(4);
+    }
+  }
 });
 
 it('uses bundled weights for ASCII titles, accepts appearance options and rejects invalid titles before writing', () => {
@@ -130,7 +154,7 @@ it('uses bundled weights for ASCII titles, accepts appearance options and reject
   const title = (...args: string[]) => cli('text', 'INK <&>', '--cols', '40', '-o', out, ...args);
   expect(title().stderr).toBe('');
   const bold = JSON.parse(readFileSync(out, 'utf8'));
-  expect(bold).toMatchObject({ skin: { kind: 'dots' }, grid: { cols: 40 } });
+  expect(bold).toMatchObject({ skin: { kind: 'dots' }, grid: { cols: 40 }, tone: { black: .06, white: .9, gamma: 1.2 } });
   expect(Buffer.from(bold.field.mask, 'base64')).toContain(255);
   expect(title('--weight', 'bold').status).toBe(0);
   expect(JSON.parse(readFileSync(out, 'utf8')).field).toEqual(bold.field);
@@ -153,6 +177,7 @@ it('adds only a region channel to ingest --outline, including an inner hole and 
   expect(run().stderr).toBe('');
   const plain = readFileSync(out, 'utf8');
   expect(JSON.parse(plain).skin.kind).toBe('dots');
+  expect(JSON.parse(plain).tone).toEqual({ black: .06, white: .9, gamma: 1.2 });
   expect(run('--outline').stderr).toBe('');
   const recipe = JSON.parse(readFileSync(out, 'utf8')), region = Buffer.from(recipe.field.region, 'base64');
   expect([0, 2, 3, 5, 8, 9, 10, 11].map(x => region[12 * 24 + x])).toEqual([0, 2, 2, 1, 2, 2, 0, 0]);

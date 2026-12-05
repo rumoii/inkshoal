@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { svgToPNG, svgToRGBA, titleToRGBA } from '../src/cli/raster';
-import { buildField, createScene, defaultGlyphTable, dots, marks, parseRecipe, sample, toSVG, toText,
+import { buildField, createScene, defaultGlyphTable, dots, marks, parseRecipe, sample, sampleSub, toSVG, toText,
   type GenType, type GlyphTable, type SkinKind } from '../src/core';
-import { styles } from '../src/core/presets';
+import { defaultTones, styles } from '../src/core/presets';
 import { pattern } from './pattern';
 
 const kinds = Object.keys(styles) as SkinKind[];
@@ -98,6 +98,58 @@ it('matches only line characters at contours, uses the ramp inside and accepts p
   const masked = gen('expr', { lum: '.025', mask: 'x>.25' }, 2, 2);
   const border = marks(createScene(parseRecipe({ ...masked, skin: { ...scene.recipe.skin, thr: .001 } })), 0);
   expect(border.kind === 'glyphs' && lineChars.includes(border.chars[0])).toBe(true);
+});
+
+const outlineRamp = ' ABCDEFGHI'; // Disjoint from all line candidates.
+
+it.each([['x>=.5', [2, 6]], ['y>=.5', [4, 5, 6, 7]]] as const)(
+  'keeps a low-ink mask boundary on the covered side of a character seam (%s)', (mask, expected) => {
+    const base = gen('expr', { lum: '.025', mask }, 4, 4);
+    const recipe = parseRecipe({ ...base, skin: { ...base.skin, kind: 'ascii-outline', ramp: outlineRamp } });
+    const glyphs = marks(createScene(recipe), 0);
+    if (glyphs.kind !== 'glyphs') throw new Error('expected glyphs');
+    expect(glyphs.chars.flatMap((c, i) => lineChars.includes(c) ? [i] : [])).toEqual(expected);
+  });
+
+it.each([30, 43, 100])('uses only ramp characters two cells inside a lit sphere at %i columns', cols => {
+  const base = gen('sphere', {}, cols, Math.round(cols / 2));
+  const recipe = parseRecipe({ ...base, tone: defaultTones.sphere, skin: { ...base.skin, kind: 'ascii-outline', ramp: outlineRamp } });
+  for (const theme of ['dark', 'paper'] as const) {
+    const scene = createScene(recipe, { theme });
+    for (const t of [0, 1.25, 3.5]) {
+      const glyphs = marks(scene, t);
+      if (glyphs.kind !== 'glyphs') throw new Error('expected glyphs');
+      const { mask } = sampleSub(scene, t, cols, glyphs.rows, 1, 1, true);
+      const inside: string[] = [];
+      for (let y = 2; y < glyphs.rows - 2; y++) {
+        for (let x = 2; x < cols - 2; x++) {
+          const i = y * cols + x;
+          // A convex disk contains the whole two-cell diamond if it contains all four tips.
+          if ([i - 2, i + 2, i - 2 * cols, i + 2 * cols].every(k => mask[k] >= .5)) inside.push(glyphs.chars[i]);
+        }
+      }
+      expect(inside.length).toBeGreaterThan(10);
+      expect(inside.filter(c => !outlineRamp.includes(c)), theme + ' at ' + t).toEqual([]);
+    }
+  }
+});
+
+it.each([43, 100])('draws lines at both outer rims and both sides of the torus hole at %i columns', cols => {
+  const base = gen('torus', {}, cols, Math.round(cols / 2));
+  const recipe = parseRecipe({ ...base, tone: defaultTones.torus, skin: { ...base.skin, kind: 'ascii-outline', ramp: outlineRamp } });
+  for (const theme of ['dark', 'paper'] as const) {
+    const scene = createScene(recipe, { theme }), glyphs = marks(scene, 0);
+    if (glyphs.kind !== 'glyphs') throw new Error('expected glyphs');
+    const { mask } = sampleSub(scene, 0, cols, glyphs.rows, 1, 1, true);
+    const middle = Math.floor(glyphs.rows / 2) * cols, crossings: string[] = [];
+    for (let x = 1; x < cols; x++) {
+      const i = middle + x;
+      if ((mask[i - 1] >= .5) !== (mask[i] >= .5)) crossings.push(glyphs.chars[i - 1] + glyphs.chars[i]);
+    }
+    expect(crossings).toHaveLength(4);
+    for (const pair of crossings) expect([...pair].some(c => lineChars.includes(c)), pair).toBe(true);
+    expect(glyphs.chars[middle + Math.floor(cols / 2)]).toBe(' ');
+  }
 });
 
 it('measures all 95 glyphs in six zones and reproduces the checked-in table byte for byte', () => {

@@ -7,9 +7,9 @@ import { buildField, createScene, marks, parseRecipe, resampleRecipe, sample, se
   type GenSource, type GenType, type Recipe, type RecipeField, type SVGOptions } from '../core';
 import { checkExport } from '../core/marks';
 import { validParamName } from '../core/expression';
-import { applyRecipeOptions, defaultStyles, fits, interactionPresets, isObject, mergePatch, motionPresets, optionGroups, selectWord,
+import { applyRecipeOptions, defaultStyles, defaultTones, fits, interactionPresets, isObject, mergePatch, motionPresets, optionGroups, selectWord,
   type RecipeOptions } from '../core/presets';
-import { DEFAULT_HL_AMT, DEFAULT_PALETTE, DEFAULT_SKIN, DEFAULT_TEXTURE, genTypes, integer } from '../core/recipe';
+import { DEFAULT_HL_AMT, DEFAULT_PALETTE, DEFAULT_SKIN, DEFAULT_TEXTURE, DEFAULT_TONE, genTypes, integer } from '../core/recipe';
 import { decodeImage } from './ffmpeg';
 import { componentName, renderComponent } from './component';
 import { renderHTML } from './html';
@@ -83,13 +83,13 @@ function saveNewRecipe(out: string, grid: Recipe['grid'], source: Recipe['source
   category: GenType | 'text' | undefined = source.gen?.type) {
   const seed = integer(numberOption(values.seed, 7, '--seed'), '--seed');
   const keepInk = category === 'text' || category === 'rain' || category === 'helix' || category === 'loader';
-  const overrides: Record<string, unknown> = {};
+  const tone = { ...(source.gen ? defaultTones[source.gen.type] : DEFAULT_TONE) };
   for (const key of ['black', 'white', 'gamma'] as const) {
-    if (values[key] !== undefined) overrides[key] = numberOption(values[key], 0, '--' + key);
+    tone[key] = numberOption(values[key], tone[key], '--' + key);
   }
   const { recipe, saveControls } = configure({
     inkshoal: 1, seed, grid, ...(field ? { field } : {}), skin: category ? { ...DEFAULT_SKIN, kind: defaultStyles[category] } : DEFAULT_SKIN,
-    tone: overrides, palette: keepInk ? { ...DEFAULT_PALETTE, paper: { ...DEFAULT_PALETTE.paper, invert: false } }
+    tone, palette: keepInk ? { ...DEFAULT_PALETTE, paper: { ...DEFAULT_PALETTE.paper, invert: false } }
       : DEFAULT_PALETTE, theme: 'dark', motion, source,
     hlAmt: DEFAULT_HL_AMT, texture: DEFAULT_TEXTURE,
     interaction: { mode: 'none', ripple: false, ...interactionPresets.none.value }, controls: true,

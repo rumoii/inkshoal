@@ -1,4 +1,4 @@
-import type { GenType, SkinKind } from './recipe';
+import type { GenType, SkinKind, Tone } from './recipe';
 
 function choice<T>(value: T, description: string) {
   return { value, description };
@@ -23,6 +23,13 @@ export const defaultStyles = {
   wave: 'ascii', helix: 'microdot', rain: 'text', sphere: 'ascii', torus: 'ascii-outline', loader: 'microdot',
   text: 'dots', expr: 'ascii',
 } as const satisfies Record<GenType | 'text', SkinKind>;
+
+const linearTone = { black: 0, white: 1, gamma: 1 };
+const shadowTone = { black: 0, white: 1, gamma: .8 };
+export const defaultTones = {
+  wave: linearTone, helix: linearTone, rain: shadowTone, sphere: shadowTone, torus: shadowTone,
+  loader: shadowTone, expr: linearTone,
+} satisfies Record<GenType, Tone>;
 
 export const interactionPresets = {
   none: choice({ radius: 14, strength: 1, spring: 6 }, '指针经过时保持静止。'),

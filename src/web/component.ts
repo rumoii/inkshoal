@@ -1,6 +1,7 @@
 import {
   createScene,
   parseRecipe,
+  resampleRecipe,
   stillTime,
   type Recipe,
   type Scene,
@@ -15,6 +16,8 @@ const TAG_NAME = 'inkshoal-art';
 const MAX_DT = 0.1;
 const INTERACT_MAX_DT = 0.05;
 const COMPONENT_MARGIN_RATIO = 0.02;
+const TARGET_CELL_PX = 7;
+const RESIZE_INTERVAL_MS = 100;
 
 const BASE_STYLES =
   `:host{display:block;width:100%;background:var(--inkshoal-bg,transparent);overflow:hidden;line-height:0}` +
@@ -51,6 +54,12 @@ function unsubscribe(name: string, ctrl: Controller): void {
   if (set.size === 0) subscribers.delete(name);
 }
 
+function componentColumns(recipe: Recipe, width: number, attr: string | null): number {
+  const pinned = Number(attr);
+  const cols = pinned > 0 && Number.isSafeInteger(pinned) ? pinned : Math.max(1, Math.round(width / TARGET_CELL_PX));
+  return recipe.field ? Math.min(cols, recipe.grid.cols) : cols;
+}
+
 function createController(host: HTMLElement): Controller {
   let aspectStyle: HTMLStyleElement | null = null;
   let canvas: HTMLCanvasElement | null = null;
@@ -85,6 +94,7 @@ function createController(host: HTMLElement): Controller {
   let layout: Layout = { dpr: 1, width: 0, height: 0, originX: 0, originY: 0, cell: 0 };
   let tAnim = 0;
   let rafId = 0;
+  let resizeTimer = 0;
   let lastNow = 0;
   let inView = true;
   let reducedMotion = false;
@@ -195,10 +205,35 @@ function createController(host: HTMLElement): Controller {
     }
   }
 
+  function buildGrid(source: Recipe, cols: number, surface: HTMLCanvasElement): Scene {
+    const next = createScene(resampleRecipe(source, cols), { theme: currentTheme });
+    interactor?.destroy();
+    interactor = createInteractor({
+      config: source.interaction,
+      cols,
+      rows: next.rows,
+      canvas: surface,
+      getLayout: () => layout,
+      isDisabled: isInteractiveDisabled,
+      isControlTarget: () => false,
+      scope: 'element',
+      onWake: () => {
+        if (connected && inView && !document.hidden && !isInteractiveDisabled()) ensureLoop();
+      },
+    });
+    return next;
+  }
+
   function syncSize(forceRender: boolean): void {
-    if (!scene || !canvas) return;
+    if (!recipe || !canvas) return;
     const rect = host.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
+    const cols = componentColumns(recipe, rect.width, host.getAttribute('cols'));
+    const previousScene = scene;
+    if (!scene || cols !== scene.cols) {
+      scene = buildGrid(recipe, cols, canvas);
+      ensureLoop();
+    }
     const next = computeLayout(
       rect.width,
       rect.height,
@@ -220,7 +255,7 @@ function createController(host: HTMLElement): Controller {
       canvas.height = next.height;
       interactor?.onLayoutChange();
     }
-    if (changed || forceRender) {
+    if (changed || scene !== previousScene || forceRender) {
       if (document.hidden || (!inView && !forceRender)) dirty = true;
       else renderFrame(performance.now(), 0);
     }
@@ -236,13 +271,16 @@ function createController(host: HTMLElement): Controller {
   function rebuildScene(theme: SceneTheme): void {
     if (!recipe || theme === currentTheme) return;
     currentTheme = theme;
-    scene = createScene(recipe, { theme });
+    if (!scene) return;
+    scene = createScene(scene.recipe, { theme });
     interactor?.reset();
     paint();
   }
 
   function teardownRecipe(): void {
     stopLoop();
+    window.clearTimeout(resizeTimer);
+    resizeTimer = 0;
     interactor?.destroy();
     interactor = null;
     unsubFonts?.();
@@ -265,27 +303,13 @@ function createController(host: HTMLElement): Controller {
     motionStatic = isMotionStatic(nextRecipe);
     noInteraction = isInteractionNone(nextRecipe);
     currentTheme = resolveTheme(nextRecipe);
-    scene = createScene(nextRecipe, { theme: currentTheme });
     tAnim = motionStatic || reducedMotion ? stillTime(nextRecipe) : 0;
 
     if (aspectStyle) {
-      aspectStyle.textContent = `:host{aspect-ratio:${scene.cols}/${scene.rows}}`;
+      aspectStyle.textContent = `:host{aspect-ratio:${nextRecipe.grid.cols}/${nextRecipe.grid.rows}}`;
     }
     if (canvas) {
       canvas.setAttribute('aria-label', nextRecipe.source.name || subscribedName || 'inkshoal');
-      interactor = createInteractor({
-        config: nextRecipe.interaction,
-        cols: scene.cols,
-        rows: scene.rows,
-        canvas,
-        getLayout: () => layout,
-        isDisabled: isInteractiveDisabled,
-        isControlTarget: () => false,
-        scope: 'element',
-        onWake: () => {
-          if (connected && inView && !document.hidden && !isInteractiveDisabled()) ensureLoop();
-        },
-      });
     }
     syncTouchAction();
     if (isGlyphSkin(nextRecipe.skin.kind)) {
@@ -294,7 +318,6 @@ function createController(host: HTMLElement): Controller {
       });
     }
     syncSize(true);
-    ensureLoop();
   }
 
   function onRecipe(entry: RegistryEntry): void {
@@ -378,7 +401,13 @@ function createController(host: HTMLElement): Controller {
       watchDpr();
 
       if (typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver(() => syncSize(false));
+        const ro = new ResizeObserver(() => {
+          if (resizeTimer || !recipe) return;
+          resizeTimer = window.setTimeout(() => {
+            resizeTimer = 0;
+            syncSize(false);
+          }, RESIZE_INTERVAL_MS);
+        });
         ro.observe(host);
         cleanups.push(() => ro.disconnect());
       }
@@ -425,6 +454,8 @@ function createController(host: HTMLElement): Controller {
       if (oldVal === newVal || !connected) return;
       if (name === 'name') {
         bindName(newVal);
+      } else if (name === 'cols') {
+        syncSize(false);
       } else if (name === 'theme') {
         if (recipe) rebuildScene(resolveTheme(recipe));
       } else if (name === 'paused') {
@@ -455,7 +486,7 @@ const BaseElement: typeof HTMLElement =
     : (class {} as unknown as typeof HTMLElement);
 
 export class InkshoalArt extends BaseElement {
-  static observedAttributes = ['name', 'theme', 'paused', 'interactive'];
+  static observedAttributes = ['name', 'cols', 'theme', 'paused', 'interactive'];
 
   static register(name: string, recipeJson: unknown): boolean {
     if (typeof name !== 'string' || !name.trim()) {

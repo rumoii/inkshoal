@@ -6,8 +6,17 @@ import { asciiMarks, pairOpacity } from './ascii';
 export type GlyphTable = { font: string; chars: string; zones: Float32Array | number[] };
 export const defaultGlyphTable: GlyphTable = table;
 const lineChars = "/\\|-_()',.`^<>[]{}!:;~=+\"";
-const EDGE_SPREAD = .14;
+const EDGE_CONTRAST = .32;
 const MASK_EDGE = .5;
+
+// When a contour lands on a seam, mark the covered cell. Sample just across each shared side.
+function touchesOutside(mask: Float32Array, start: number, stride: number) {
+  const x = start % stride, middle = start + stride, below = start + 3 * stride;
+  return (x > 0 && mask[middle - 1] < MASK_EDGE)
+    || (x + 2 < stride && mask[middle + 2] < MASK_EDGE)
+    || (start >= stride && (mask[start - stride] + mask[start - stride + 1]) * .5 < MASK_EDGE)
+    || (below < mask.length && (mask[below] + mask[below + 1]) * .5 < MASK_EDGE);
+}
 
 function lineCandidates(table: GlyphTable) {
   const chars = Array.from(table.chars);
@@ -27,17 +36,19 @@ export function outlineMarks(scene: Scene, frame: Frame, table: GlyphTable) {
   for (let row = 0, i = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++, i++) {
       const start = 3 * row * sub.cols + 2 * col;
-      let low = 1, high = 0, minMask = 1, maxMask = 0, strongest = start;
+      let low = 1, high = 0, total = 0, minMask = 1, maxMask = 0, strongest = start;
       for (let z = 0; z < 6; z++) {
         const k = start + (z >> 1) * sub.cols + (z % 2), ink = sub.V[k];
         values[z] = ink;
+        total += ink;
         low = Math.min(low, ink);
         high = Math.max(high, ink);
         minMask = Math.min(minMask, sub.mask[k]);
         maxMask = Math.max(maxMask, sub.mask[k]);
         if (ink > sub.V[strongest] || (ink === sub.V[strongest] && sub.mask[k] > sub.mask[strongest])) strongest = k;
       }
-      if (high - low < EDGE_SPREAD && !(minMask < MASK_EDGE && maxMask >= MASK_EDGE)) continue;
+      const maskEdge = maxMask >= MASK_EDGE && (minMask < MASK_EDGE || touchesOutside(sub.mask, start, sub.cols));
+      if (!maskEdge && high - low < EDGE_CONTRAST * (1 + total / 6)) continue;
       let best = Infinity;
       for (const { char, offset } of candidates) {
         let distance = 0;

@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { motionPresets } from '../src/core/presets';
 import { pattern } from './pattern';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -29,6 +30,8 @@ function createBrowserSandbox() {
     className = '';
     width = 0;
     height = 0;
+    rect = { left: 0, top: 0, width: 320, height: 160 };
+    inkColumns = new Set<number>();
     children: MockElement[] = [];
     shadowRoot: MockElement | null = null;
     listeners = new Map<string, Set<Function>>();
@@ -59,7 +62,7 @@ function createBrowserSandbox() {
       (this as unknown as { attributeChangedCallback?: Function }).attributeChangedCallback?.(k, old, null);
     }
     getBoundingClientRect() {
-      return { left: 0, top: 0, width: 320, height: 160 };
+      return this.rect;
     }
     addEventListener(ev: string, fn: Function) {
       if (!this.listeners.has(ev)) this.listeners.set(ev, new Set());
@@ -71,21 +74,23 @@ function createBrowserSandbox() {
     getContext() {
       return {
         setTransform() {},
-        clearRect() {},
+        clearRect: () => this.inkColumns.clear(),
         fillRect() {},
         beginPath() {},
         moveTo() {},
         arc() {},
         fill() {},
-        fillText() {},
+        fillText: (_glyph: string, x: number) => this.inkColumns.add(x),
         getImageData: () => ({ data: new Uint8ClampedArray(24 * 36 * 4) }),
       };
     }
   }
 
   let ioCallback: ((entries: { target: unknown; isIntersecting: boolean }[]) => void) | null = null;
+  let resizeCallback: (() => void) | undefined;
 
   class MockResizeObserver {
+    constructor(cb: () => void) { resizeCallback = cb; }
     observe() {}
     disconnect() {
       roDisconnected++;
@@ -141,6 +146,8 @@ function createBrowserSandbox() {
     }),
     addEventListener() {},
     removeEventListener() {},
+    setTimeout,
+    clearTimeout,
     requestAnimationFrame: (cb: (t: number) => void) => {
       const id = nextRaf++;
       rafs.set(id, cb);
@@ -156,6 +163,7 @@ function createBrowserSandbox() {
       log: () => {},
     },
     atob: (s: string) => Buffer.from(s, 'base64').toString('binary'),
+    btoa: (s: string) => Buffer.from(s, 'binary').toString('base64'),
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
@@ -166,6 +174,11 @@ function createBrowserSandbox() {
     rafs,
     docListeners,
     mqListeners,
+    MockElement,
+    resize(host: MockElement, width: number) {
+      host.rect.width = width;
+      resizeCallback?.();
+    },
     get defineCount() {
       return defineCount;
     },
@@ -260,5 +273,93 @@ describe('inkshoal-art runtime bundle', () => {
     for (const set of env.mqListeners.values()) {
       expect(set.size).toBe(0);
     }
+  });
+});
+
+function mountGrid(source: 'gen' | 'image', width: number, cols?: string) {
+  const env = createBrowserSandbox();
+  runInNewContext(readFileSync(runtimePath, 'utf8'), env.sandbox);
+  const Art = env.sandbox.InkshoalArt as {
+    new(): InstanceType<typeof env.MockElement> & { connectedCallback(): void; disconnectedCallback(): void };
+    register(name: string, recipe: unknown): boolean;
+    observedAttributes: string[];
+  };
+  const { field, ...base } = pattern(64, 32);
+  const channel = (byte: number) => Buffer.alloc(field.w * field.h, byte).toString('base64');
+  expect(Art.register('grid', { ...base, skin: { ...base.skin, kind: 'ascii', ramp: 'X' },
+    motion: motionPresets.still.value, ...(source === 'gen' ? { source: { gen: { type: 'expr', lum: '.5', speed: 0 } } }
+      : { field: { ...field, lum: channel(128), mask: channel(255) } }) })).toBe(true);
+  const host = new Art();
+  host.rect.width = width;
+  host.setAttribute('name', 'grid');
+  if (cols !== undefined) host.setAttribute('cols', cols);
+  host.connectedCallback();
+  env.triggerIntersect(host, true);
+  const canvas = host.shadowRoot!.children.find(el => el.tagName === 'canvas')!;
+  return { env, Art, host, canvas };
+}
+
+describe('component column density', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('uses CSS pixels and coalesces a resize burst into one new grid', () => {
+    const { env, host, canvas } = mountGrid('gen', 300);
+    expect(canvas.inkColumns.size).toBe(43); // DPR is 2.
+    const pointer = () => [...canvas.listeners.get('pointermove')!][0];
+    const first = pointer();
+    env.resize(host, 301);
+    vi.advanceTimersByTime(100);
+    expect(pointer()).toBe(first); // Same rounded columns, same grid-bound interactor.
+
+    for (const width of [350, 560, 700]) {
+      env.resize(host, width);
+      vi.advanceTimersByTime(30);
+      expect(canvas.inkColumns.size).toBe(43);
+    }
+    vi.advanceTimersByTime(10);
+    expect(canvas.inkColumns.size).toBe(100);
+    expect(pointer()).not.toBe(first);
+    expect(canvas.listeners.get('pointermove')!.size).toBe(1);
+    expect(host.shadowRoot!.children[1].textContent).toContain('64/32');
+    env.resize(host, 140);
+    host.disconnectedCallback();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('honors explicit cols and returns to auto on removal or cols="auto"', () => {
+    const { env, Art, host, canvas } = mountGrid('gen', 300, '24');
+    expect(canvas.inkColumns.size).toBe(24);
+    expect(Art.observedAttributes).toContain('cols');
+    env.resize(host, 560);
+    vi.advanceTimersByTime(100);
+    expect(canvas.inkColumns.size).toBe(24);
+    host.setAttribute('theme', 'paper');
+    expect(canvas.inkColumns.size).toBe(24);
+    host.setAttribute('cols', 'auto');
+    expect(canvas.inkColumns.size).toBe(80);
+    host.setAttribute('cols', '1');
+    expect(canvas.inkColumns.size).toBe(1);
+    host.removeAttribute('cols');
+    expect(canvas.inkColumns.size).toBe(80);
+    expect(env.errors).toEqual([]);
+    host.disconnectedCallback();
+  });
+
+  it('resamples images from the registered field and caps both modes at its original columns', () => {
+    const { env, host, canvas } = mountGrid('image', 140);
+    expect(canvas.inkColumns.size).toBe(20);
+    env.resize(host, 350);
+    vi.advanceTimersByTime(100);
+    expect(canvas.inkColumns.size).toBe(50);
+    env.resize(host, 700);
+    vi.advanceTimersByTime(100);
+    expect(canvas.inkColumns.size).toBe(64);
+    host.setAttribute('cols', '16');
+    expect(canvas.inkColumns.size).toBe(16);
+    host.setAttribute('cols', '120');
+    expect(canvas.inkColumns.size).toBe(64);
+    expect(env.errors).toEqual([]);
+    host.disconnectedCallback();
   });
 });

@@ -93,13 +93,15 @@ inkshoal render helix.json --t 0.5 --size 640x320 -o helix.png
 
 `gen --cols` 和 `--rows` 可单给或一起给。`loader` 默认 16 列，其他来源默认 100 列，行数默认 `round(cols/2)`。`--size WIDTHxHEIGHT` 单独指定像素尺寸，每轴除以 8 并四舍五入，至少一格。它与 `--cols`、`--rows` 任一项互斥。`--param k=v` 可重复，同名取最后一次。只有 `gen expr` 接受 `--lum`、`--mask`、`--region`，并且必须给 `--lum`。
 
-| 创建命令 | 缺省风格 |
-| --- | --- |
-| `gen wave`、`gen sphere`、`gen expr` | `ascii` |
-| `gen helix`、`gen loader` | `microdot` |
-| `gen rain` | `text` |
-| `gen torus` | `ascii-outline` |
-| `text`、`ingest` | `dots` |
+| 创建命令 | 缺省风格 | black | white | gamma |
+| --- | --- | ---: | ---: | ---: |
+| `gen wave`、`gen expr` | `ascii` | 0 | 1 | 1 |
+| `gen helix` | `microdot` | 0 | 1 | 1 |
+| `gen sphere` | `ascii` | 0 | 1 | 0.8 |
+| `gen torus` | `ascii-outline` | 0 | 1 | 0.8 |
+| `gen rain` | `text` | 0 | 1 | 0.8 |
+| `gen loader` | `microdot` | 0 | 1 | 0.8 |
+| `text`、`ingest` | `dots` | 0.06 | 0.9 | 1.2 |
 
 `--style` 在创建时选择配方风格，传给 `render` 时只覆盖本次导出。缺省种子为 `7`。`--seed`、定调、颜色、纹理、交互、命名动效及 `--patch` 沿用下文的合并顺序。CLI 为 `helix`、`rain`、`loader` 和标题设置 `palette.paper.invert=false`，两套主题都保留链条的前后明暗、流头和字形。
 
@@ -214,7 +216,7 @@ inkshoal ingest fixtures/nun-d01-512.jpg -o out/nun.recipe.json --motion fixture
 | `dots` | 半径为 `墨量 × 0.5 × dotScale`，透明度为 `墨量^alphaCurve × 进场进度`，低于门槛的格子可绘隐纹。`dots(scene, frame): DotList` 提供原有的坐标、半径、高光与不透明度 |
 | `squares` | 在方格网中重复 8 × 8 Bayer 矩阵。墨量达到 `skin.thr` 且大于 `(rank + 0.5)/64` 时画方点。每个方点边长同为 `0.78 × dotScale`，坐标及透明度随进场变化 |
 | `ascii` | 返回 `glyphs`。列数等于配方列数，行数为 `round(grid.rows/2)`。取上下两格的平均墨量，最后剩一行时单独取样。低于 `skin.thr` 填空格，其余取 `floor(墨量 × 阶梯长度)` 对应的字符，最大取末项。区域取墨量较大的一格，相同取上格 |
-| `ascii-outline` | 用 `sampleSub` 取每格 2 × 3 个子区。墨量极差 ≥ 0.14，或最小遮罩覆盖率 < 0.5 且最大覆盖率 ≥ 0.5 时，选六区墨量平方距离最近的线条字符。其余格子沿用 `ascii` 的取样、阶梯和门槛 |
+| `ascii-outline` | 用 `sampleSub` 取每个字符格的 2 × 3 个子区。遮罩在格内跨过 0.5 时画轮廓，边界恰落在两格之间时在有遮罩的一侧画。格内墨量极差 ≥ `0.32 × (1 + 六区平均墨量)` 时也画线。两类边缘均选择与六区墨量平方距离最近的线条字符，其余格子沿用 `ascii` 的亮度阶梯 |
 | `microdot` | 用 `sampleSub` 取每格 2 × 4 个子像素。达到 `skin.thr` 且超过 4 × 4 Bayer 阈值 `(rank + 0.5)/16` 的点亮起。按盲文位序组合为 U+2800–U+28FF，空格为 U+2800，区域取最浓的亮点 |
 | `text` | 与 `ascii` 使用相同字符网格。按阅读顺序将 `skin.text` 填入墨量大于零且达到 `skin.thr` 的格子，透明度为 `墨量^alphaCurve × 进场进度`，墨量 ≥ 0.65 的格子标为粗体 |
 
@@ -278,6 +280,10 @@ const adaptive = toSVG(recipe, t, { theme: 'auto' });
 `resampleRecipe(recipe, cols)` 的列数须为正整数。新行数是原行数乘以新旧列数之比，四舍五入且至少为 1。图片按像素覆盖面积分别平均 `lum`、`mask` 和 `hl`，最后舍入为字节，`region` 按最近邻保留原编号。图片列数超过原尺寸时报错。程序化配方只更新 `grid`，可放大或缩小。其余字段随结果保留，列数相同时可直接复用原配方。
 
 `inkshoal render` 的 `--cols N` 对 SVG、PNG、HTML 和 TXT 都生效。例如 `--cols 72 --theme auto` 可生成适合嵌入 README 的双主题 SVG。重新对原图执行 `ingest` 可以获得更高的取样分辨率。
+
+`<inkshoal-art>` 省略 `cols` 或设置 `cols="auto"` 时，按容器的 CSS 宽度取 `max(1, round(宽度 / 7))` 列。300 px 宽的卡片取 43 列。用 `cols="32"` 可固定为 32 列。图片在两种模式下都以原始配方列数为上限，每次从原始场降采样。程序化来源按目标网格重新求值。宿主宽高比取自原始网格，字符仍按原有 `cellAspect` 排布。
+
+组件合并 100 ms 内的尺寸通知，以最新宽度计算。有效列数改变时重建网格。独立 HTML 页按导出配方的列数绘制。
 
 ### 终端文本
 
