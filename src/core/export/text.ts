@@ -2,23 +2,17 @@ import { enhanceInk } from '../enhance';
 import { fieldForFrame, type Frame } from '../frame';
 import { marksForFrame } from '../marks';
 import type { Scene } from '../scene';
+import { bayer4, brailleBits } from '../skins/dither';
 
 export type TextMode = 'braille' | 'ascii';
 
-const DOT_BITS = [1, 8, 2, 16, 4, 32, 64, 128];
-const BAYER = [
-  0, 8, 2, 10,
-  12, 4, 14, 6,
-  3, 11, 1, 9,
-  15, 7, 13, 5,
-];
 const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
 
 function braille(scene: Scene, frame: Frame): string {
   const { fw, fh } = scene, lines: string[] = [];
   const { Tf, GXf, GYf } = fieldForFrame(scene, frame);
   const ink = enhanceInk(Tf, GXf, GYf, fw, scene.look);
-  const thresholds = BAYER.map(rank => Math.max(scene.recipe.skin.thr, (rank + 0.5) / 16));
+  const thresholds = bayer4.map(rank => Math.max(scene.recipe.skin.thr, (rank + 0.5) / 16));
   for (let y = 0; y < fh; y += 4) {
     let line = '';
     for (let x = 0; x < fw; x += 2) {
@@ -26,7 +20,7 @@ function braille(scene: Scene, frame: Frame): string {
       for (let dy = 0; dy < 4 && y + dy < fh; dy++) {
         for (let dx = 0; dx < 2; dx++) {
           const value = ink[(y + dy) * fw + x + dx];
-          if (value > thresholds[dy * 4 + (x + dx) % 4]) bits |= DOT_BITS[dy * 2 + dx];
+          if (value > thresholds[dy * 4 + (x + dx) % 4]) bits |= brailleBits[dy * 2 + dx];
         }
       }
       line += String.fromCharCode(0x2800 + bits);
@@ -52,7 +46,7 @@ function ascii(scene: Scene, frame: Frame): string {
 }
 
 export function toText(scene: Scene, frame: Frame, opts: { mode: TextMode } = { mode: 'braille' }): string {
-  if (scene.recipe.skin.kind !== 'dots') {
+  if (scene.recipe.skin.kind !== 'dots' && scene.recipe.skin.kind !== 'squares') {
     const m = marksForFrame(scene, frame);
     if (m.kind !== 'glyphs') throw new Error('text export requires glyph marks');
     const lines: string[] = [];

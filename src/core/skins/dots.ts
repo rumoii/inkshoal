@@ -7,8 +7,17 @@ export type DotList = {
   x: Float32Array; y: Float32Array; r: Float32Array; a: Float32Array; hl: Uint8Array;
 };
 
+// Preserve the public DotList shape while retaining compacted region IDs for the legacy SVG overload.
+const legacyRegions = new WeakMap<DotList, Uint8Array>();
+export function regionsForDots(list: DotList) {
+  return legacyRegions.get(list);
+}
+
 export function dots(scene: Scene, frame: Frame): DotList {
-  return collectDots(scene, frame);
+  const region = scene.recipe.palette[scene.theme].regions?.length ? new Uint8Array(frame.R.length) : undefined;
+  const list = collectDots(scene, frame, region);
+  if (region) legacyRegions.set(list, region.subarray(0, list.n));
+  return list;
 }
 
 export function dotMarks(scene: Scene, frame: Frame): DotMarks {

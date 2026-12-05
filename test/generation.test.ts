@@ -149,17 +149,18 @@ it('indexes a custom ramp by complete characters and rejects line breaks', () =>
   expect(() => recipe('a\nb')).toThrow('skin.ramp');
 });
 
-it.each(['squares', 'ascii-outline', 'microdot', 'text'])('round trips reserved style %s and reports it at render', kind => {
+it.each(['squares', 'ascii-outline', 'microdot', 'text'])('round trips and renders style %s', kind => {
   const base = pattern();
   const recipe = parseRecipe({ ...base, skin: { ...base.skin, kind } });
   expect(parseRecipe(serializeRecipe(recipe)).skin.kind).toBe(kind);
-  expect(() => marks(createScene(recipe), 0)).toThrow('style ' + kind + ' is not implemented yet');
+  expect(marks(createScene(recipe), 0).kind).toBe(kind === 'squares' ? 'squares' : 'glyphs');
 });
 
-it('keeps a generated dots braille frame valid after a seek and rejects unsupported direct SVG exports', () => {
+it('keeps a generated dots braille frame valid after a seek and exports the requested SVG frame', () => {
   const scene = createScene(parseRecipe(generated({ type: 'expr', lum: 't' })));
   const frame = sample(scene, 0), blank = toText(scene, frame, { mode: 'braille' });
   expect(toText(scene, sample(scene, 1), { mode: 'braille' })).not.toBe(blank);
   expect(toText(scene, frame, { mode: 'braille' })).toBe(blank);
-  expect(() => toSVG(scene.recipe, 0)).toThrow('style dots: .svg export comes in a later version; use .txt');
+  expect(toSVG(scene.recipe, 0)).not.toContain('<path');
+  expect(toSVG(scene.recipe, 1)).toContain('<path');
 });

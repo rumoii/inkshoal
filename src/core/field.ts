@@ -76,7 +76,28 @@ export function decodeChannel(encoded: string): Float32Array {
   return Float32Array.from(atob(encoded), c => c.charCodeAt(0) / 255);
 }
 
-export function buildField(img: ImageRGBA, opts: { cols: number; tone?: Tone }): RecipeField {
+function outlineRegions(mask: Float32Array, w: number, h: number): string {
+  const regions = new Uint8Array(mask.length);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i++) {
+      if (Math.round(mask[i] * 255) === 0) continue;
+      regions[i] = 1;
+      // Two field pixels span one recipe cell. Treat the outside of the image as transparent.
+      for (let dy = -2; dy <= 2 && regions[i] === 1; dy++) {
+        const reach = 2 - Math.abs(dy), row = y + dy;
+        for (let col = x - reach; col <= x + reach; col++) {
+          if (row < 0 || row >= h || col < 0 || col >= w || mask[row * w + col] < .5) {
+            regions[i] = 2;
+            break;
+          }
+        }
+      }
+    }
+  }
+  return encodeBytes(regions);
+}
+
+export function buildField(img: ImageRGBA, opts: { cols: number; tone?: Tone; outline?: boolean }): RecipeField {
   integer(img.w, 'img.w', 1);
   integer(img.h, 'img.h', 1);
   if (img.data.length !== img.w * img.h * 4) throw new RangeError('img.data: expected w × h RGBA pixels');
@@ -125,7 +146,9 @@ export function buildField(img: ImageRGBA, opts: { cols: number; tone?: Tone }):
       hf[k] = hl[y * w + x];
     }
   }
-  return { w: fw, h: fh, lum: encodeChannel(lf), mask: encodeChannel(mf), hl: encodeChannel(hf) };
+  const field: RecipeField = { w: fw, h: fh, lum: encodeChannel(lf), mask: encodeChannel(mf), hl: encodeChannel(hf) };
+  if (opts.outline) field.region = outlineRegions(mf, fw, fh);
+  return field;
 }
 
 export function sobel(ink: Float32Array, w: number, h: number,

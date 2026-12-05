@@ -18,7 +18,8 @@ const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 
   'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt',
   'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json',
   'rebuilt.json', 'transparent.json', 'transparent.png', 'adaptive.svg', 'layout.json', 'layout.png',
-  'resvg.wasm', 'wave.json', 'expr.json', 'glyphs.txt', 'gen-patch.json'];
+  'resvg.wasm', 'wave.json', 'expr.json', 'glyphs.txt', 'gen-patch.json',
+  'catalog.json', 'catalog.svg', 'catalog.png', 'catalog.txt', 'fill.txt', 'JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf'];
 
 beforeAll(() => {
   // Run the current entry point even on a fresh checkout before pnpm build.
@@ -27,6 +28,9 @@ beforeAll(() => {
   buildSync({ entryPoints: [join(root, 'src/cli/index.ts')], bundle: true, outfile: script,
     platform: 'node', format: 'esm', target: 'node20' });
   copyFileSync(createRequire(import.meta.url).resolve('@resvg/resvg-wasm/index_bg.wasm'), join(dir, 'resvg.wasm'));
+  for (const name of ['JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf']) {
+    copyFileSync(join(root, 'assets/fonts', name), join(dir, name));
+  }
 });
 
 afterAll(() => {
@@ -95,19 +99,13 @@ it('creates expr from pixel size, honors explicit options then patch, and reject
     palette: { dark: { ink: '#123456' } }, source: { gen: { speed: 2, mask: '1', region: '4' } } });
   expect(cli('render', out, '-o', txt).status).toBe(0);
   expect(readFileSync(txt, 'utf8')).toBe(Array(3).fill('     @@@@@').join('\n'));
-  for (const ext of ['png', 'svg', 'html']) {
-    const dest = join(dir, 'invalid.' + ext), result = cli('render', out, '-o', dest);
-    expect(result.stderr.trim()).toBe('style ascii: .' + ext + ' export comes in a later version; use .txt');
-    expect(result.status).toBe(1);
-    expect(existsSync(dest)).toBe(false);
-  }
-  const genDots = cli('render', out, '--style', 'dots', '-o', join(dir, 'invalid.png'));
+  const dest = join(dir, 'invalid.html'), html = cli('render', out, '-o', dest);
+  expect(html.stderr.trim()).toBe('style ascii: .html export comes in a later version; use .txt');
+  expect(html.status).toBe(1);
+  expect(existsSync(dest)).toBe(false);
+  const genDots = cli('render', out, '--style', 'dots', '-o', dest);
   expect(genDots.status).toBe(1);
-  expect(genDots.stderr.trim()).toBe('style dots: .png export comes in a later version; use .txt');
-  const reserved = cli('render', out, '--style', 'squares', '-o', txt);
-  expect(reserved.status).toBe(1);
-  expect(reserved.stderr.trim()).toBe('style squares is not implemented yet');
-  expect(readFileSync(txt, 'utf8')).toBe(Array(3).fill('     @@@@@').join('\n'));
+  expect(genDots.stderr.trim()).toBe('style dots: .html export comes in a later version; use .txt');
   for (const [type, args, hint] of [
     ['expr', [], '--lum'], ['expr', ['--lum', 'x.y'], 'source.gen.lum'],
     ['wave', ['--lum', '1'], '--lum'], ['wave', ['--mask', '1'], '--mask'],
@@ -120,6 +118,106 @@ it('creates expr from pixel size, honors explicit options then patch, and reject
     expect(failure.stderr).toContain(hint);
     expect(readFileSync(out, 'utf8')).toBe(saved);
   }
+});
+
+it.each([
+  ['wave', 'ascii'], ['expr', 'ascii'], ['helix', 'microdot'], ['rain', 'text'],
+  ['sphere', 'ascii'], ['torus', 'ascii-outline'], ['loader', 'microdot'],
+])('selects the catalog style for gen %s', (source, kind) => {
+  const out = join(dir, 'catalog.json');
+  expect(cli('gen', source, '-o', out, ...(source === 'expr' ? ['--lum', '1'] : [])).stderr).toBe('');
+  const saved = JSON.parse(readFileSync(out, 'utf8'));
+  expect(saved.skin.kind).toBe(kind);
+  if (source === 'loader') expect(saved.grid).toEqual({ cols: 16, rows: 8 });
+  if (['rain', 'helix', 'loader'].includes(source)) expect(saved.palette.paper.invert).toBe(false);
+});
+
+it('uses bundled weights for ASCII titles, accepts appearance options and rejects invalid titles before writing', () => {
+  const out = join(dir, 'catalog.json');
+  const title = (...args: string[]) => cli('text', 'INK <&>', '--cols', '40', '-o', out, ...args);
+  expect(title().stderr).toBe('');
+  const bold = JSON.parse(readFileSync(out, 'utf8'));
+  expect(bold).toMatchObject({ skin: { kind: 'dots' }, grid: { cols: 40 } });
+  expect(Buffer.from(bold.field.mask, 'base64')).toContain(255);
+  expect(title('--weight', 'bold').status).toBe(0);
+  expect(JSON.parse(readFileSync(out, 'utf8')).field).toEqual(bold.field);
+  expect(title('--weight', 'regular', '--style', 'ascii', '--ink', '#123456').status).toBe(0);
+  const saved = readFileSync(out, 'utf8');
+  expect(JSON.parse(saved)).toMatchObject({ skin: { kind: 'ascii' }, palette: { dark: { ink: '#123456' } } });
+  expect(JSON.parse(saved).field.mask).not.toBe(bold.field.mask);
+  const html = cli('render', out, '-o', join(dir, 'invalid.html'));
+  expect(html.status).toBe(1);
+  expect(html.stderr.trim()).toBe('style ascii: .html export comes in a later version; use .txt');
+  for (const bad of ['中文', 'A\nB', '\x7f']) {
+    const result = cli('text', bad, '-o', out);
+    expect(result.status).toBe(1);
+    expect(result.stderr.trim()).toMatch(/^.*printable ASCII.*Chinese.*later.*$/);
+    expect(readFileSync(out, 'utf8')).toBe(saved);
+  }
+});
+
+it('adds only a region channel to ingest --outline, including an inner hole and solid interior', () => {
+  const input = join(dir, 'input.svg'), out = join(dir, 'catalog.json');
+  writeFileSync(input, '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path fill="white" fill-rule="evenodd" d="M2 2h20v20H2z M10 10h4v4h-4z"/></svg>');
+  const run = (...args: string[]) => cli('ingest', input, '--cols', '12', '-o', out, ...args);
+  expect(run().stderr).toBe('');
+  const plain = readFileSync(out, 'utf8');
+  expect(JSON.parse(plain).skin.kind).toBe('dots');
+  expect(run('--outline').stderr).toBe('');
+  const recipe = JSON.parse(readFileSync(out, 'utf8')), region = Buffer.from(recipe.field.region, 'base64');
+  expect([0, 2, 3, 5, 8, 9, 10, 11].map(x => region[12 * 24 + x])).toEqual([0, 2, 2, 1, 2, 2, 0, 0]);
+  delete recipe.field.region;
+  expect(recipe).toEqual(JSON.parse(plain));
+  expect(run().status).toBe(0);
+  expect(readFileSync(out, 'utf8')).toBe(plain);
+});
+
+it('preserves legacy SVG ingestion when the input references a font', () => {
+  const input = join(dir, 'input.svg'), out = join(dir, 'catalog.json');
+  writeFileSync(input, '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="30"><text x="4" y="24" font-family="JetBrains Mono" font-size="20">ABC</text></svg>');
+  expect(cli('ingest', input, '--cols', '16', '-o', out).stderr).toBe('');
+  const mask = Buffer.from(JSON.parse(readFileSync(out, 'utf8')).field.mask, 'base64');
+  expect(mask.every(byte => byte === 0)).toBe(true);
+});
+
+it('treats a UTF-8 file signature as metadata and CRLF as one fill cell', () => {
+  const file = join(dir, 'fill.txt'), out = join(dir, 'catalog.json'), txt = join(dir, 'catalog.txt');
+  writeFileSync(file, '\ufeffA\r\nB');
+  expect(cli('gen', 'expr', '--lum', '1', '--style', 'text', '--cols', '3', '--rows', '2', '--fill-file', file, '-o', out).stderr).toBe('');
+  expect(cli('render', out, '-o', txt).stderr).toBe('');
+  expect(readFileSync(txt, 'utf8')).toBe('A B');
+  expect(cli('render', out, '-o', join(dir, 'catalog.svg')).stderr).toBe('');
+});
+
+it('round trips Unicode fill from arguments and files through TXT and rejects graphics atomically', () => {
+  const out = join(dir, 'catalog.json'), file = join(dir, 'fill.txt');
+  writeFileSync(file, '墨🞄');
+  for (const args of [['--fill-text', '墨🞄'], ['--fill-file', file]]) {
+    expect(cli('gen', 'expr', '--lum', '1', '--style', 'text', '--cols', '4', '--rows', '2', '-o', out, ...args).stderr).toBe('');
+    expect(JSON.parse(readFileSync(out, 'utf8')).skin.text).toBe('墨🞄');
+    const txt = join(dir, 'catalog.txt');
+    expect(cli('render', out, '-o', txt).stderr).toBe('');
+    expect(readFileSync(txt, 'utf8')).toBe('墨🞄墨🞄');
+    for (const ext of ['svg', 'png']) {
+      const dest = join(dir, 'catalog.' + ext);
+      writeFileSync(dest, 'existing');
+      const failure = cli('render', out, '-o', dest);
+      expect(failure.status).toBe(1);
+      expect(failure.stderr.trim()).toBe('non-ASCII fill text: SVG/PNG export comes in a later version; use .txt or the web component');
+      expect(readFileSync(dest, 'utf8')).toBe('existing');
+    }
+  }
+  const conflict = cli('render', out, '--fill-text', 'AB', '--fill-file', file, '-o', join(dir, 'catalog.txt'));
+  expect(conflict.status).toBe(1);
+  expect(conflict.stderr.trim()).toBe('--fill-file / --fill-text: choose one');
+  expect(readFileSync(join(dir, 'catalog.txt'), 'utf8')).toBe('墨🞄墨🞄');
+  const png = join(dir, 'catalog.png');
+  const render = () => cli('render', out, '-o', png, '--fill-text', '<&A', '--size', '75x45', '--fit', 'cover', '--transparent');
+  expect(render().stderr).toBe('');
+  const first = readFileSync(png);
+  expect(render().stderr).toBe('');
+  expect(readFileSync(png)).toEqual(first);
+  expect([first.readUInt32BE(16), first.readUInt32BE(20)]).toEqual([75, 45]);
 });
 
 it.each(['svg', 'png'])('keeps paper ink in a black eye on a transparent %s', async format => {

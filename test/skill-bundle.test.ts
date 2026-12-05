@@ -24,6 +24,9 @@ it('ingests PNG and SVG and renders all four formats from a detached skill/bin',
     const bin = join(dir, 'bin');
     cpSync(join(root, 'skill/bin'), bin, { recursive: true });
     for (const file of files) expect(lstatSync(join(bin, file)).isFile(), file).toBe(true);
+    for (const name of ['JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf', 'OFL.txt']) {
+      expect(readFileSync(join(bin, name))).toEqual(readFileSync(join(root, 'assets/fonts', name)));
+    }
     const wasm = createRequire(import.meta.url).resolve('@resvg/resvg-wasm/index_bg.wasm');
     expect(readFileSync(join(bin, 'resvg.wasm')).equals(readFileSync(wasm))).toBe(true);
     expect(readFileSync(join(bin, 'web-template.html')).equals(readFileSync(join(root, 'dist/web-template.html')))).toBe(true);
@@ -47,6 +50,10 @@ it('ingests PNG and SVG and renders all four formats from a detached skill/bin',
       require('node:assert/strict').throws(() => r.resolve('@resvg/resvg-wasm'), {code:'MODULE_NOT_FOUND'});`, entry);
 
     writeFileSync(join(dir, 'square.png'), Buffer.from(square, 'base64'));
+    node(entry, 'text', 'INKSHOAL', '-o', 'title.json', '--cols', '40');
+    expect(Buffer.from(JSON.parse(readFileSync(join(dir, 'title.json'), 'utf8')).field.mask, 'base64')).toContain(255);
+    node(entry, 'render', 'title.json', '--style', 'text', '--fill-text', 'AB', '-o', 'title.png');
+    expect(readFileSync(join(dir, 'title.png')).length).toBeGreaterThan(200);
     writeFileSync(join(dir, 'disc.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="red"/></svg>');
     for (const [input, recipe] of [['square.png', 'square.json'], ['disc.svg', 'disc.json']]) {
       node(entry, 'ingest', input, '-o', recipe, '--cols', '12');

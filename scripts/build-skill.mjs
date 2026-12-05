@@ -27,13 +27,15 @@ const webTemplate = hasPage ? await readFile('dist/web-template.html') : undefin
 
 const bin = resolve('skill/bin'), dist = resolve('dist');
 // Publish the executable after its companion files.
-const files = ['resvg.wasm', 'THIRD_PARTY_NOTICES.txt', 'web-template.html', 'inkshoal.mjs'];
+const fonts = ['JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf', 'OFL.txt'];
+const files = ['resvg.wasm', 'THIRD_PARTY_NOTICES.txt', ...fonts, 'web-template.html', 'inkshoal.mjs'];
 await mkdir(dist, { recursive: true });
 const stage = await mkdtemp(join(dist, '.skill-build-'));
 try {
   await build({ entryPoints: ['src/cli/index.ts'], outfile: join(stage, 'inkshoal.mjs'), bundle: true,
     platform: 'node', format: 'esm', target: 'node20', logLevel: 'warning' });
   await copyFile(wasm, join(stage, 'resvg.wasm'));
+  for (const file of fonts) await copyFile(join('assets/fonts', file), join(stage, file));
   await writeFile(join(stage, 'THIRD_PARTY_NOTICES.txt'), Buffer.concat([Buffer.from(header), license]));
   if (webTemplate) await writeFile(join(stage, 'web-template.html'), webTemplate);
 

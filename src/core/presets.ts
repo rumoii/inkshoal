@@ -1,3 +1,5 @@
+import type { GenType, SkinKind } from './recipe';
+
 function choice<T>(value: T, description: string) {
   return { value, description };
 }
@@ -13,9 +15,14 @@ export const motionPresets = {
 };
 
 export const styles = {
-  dots: '圆点。', squares: '方块（预留）。', ascii: 'ASCII 亮度阶梯。', 'ascii-outline': '字符轮廓（预留）。',
-  microdot: '盲文微点（预留）。', text: '文字填充（预留）。',
+  dots: '圆点半调。', squares: '固定大小的抖动方点。', ascii: 'ASCII 亮度阶梯。', 'ascii-outline': '边缘匹配线条字符，内部取亮度阶梯。',
+  microdot: '每字符八个盲文微点。', text: '沿有墨的格子依次填入文字。',
 };
+
+export const defaultStyles = {
+  wave: 'ascii', helix: 'microdot', rain: 'text', sphere: 'ascii', torus: 'ascii-outline', loader: 'microdot',
+  text: 'dots', expr: 'ascii',
+} as const satisfies Record<GenType | 'text', SkinKind>;
 
 export const interactionPresets = {
   none: choice({ radius: 14, strength: 1, spring: 6 }, '指针经过时保持静止。'),
@@ -53,7 +60,11 @@ export function optionGroups(): Record<string, Record<string, OptionInfo>> {
       '--no-ripple': { description: '关闭点击涟漪。' },
     },
     外观: {
-      '--style': { description: '选择 gen 或 render 的绘制风格。', values: styles },
+      '--style': { description: '选择配方或导出帧的绘制风格。', values: styles },
+      '--fill-text': { description: '指定 text 风格循环使用的填充文字。' },
+      '--fill-file': { description: '从 UTF-8 文件读取填充文字，与 --fill-text 互斥。' },
+      '--weight': { description: '选择标题字的字重。', values: { regular: '常规字重。', bold: '粗体，默认。' } },
+      '--outline': { description: 'ingest 将遮罩内缘一格记为区域 2。' },
       '--theme': { description: '设置配方主题和改色的目标色板。', values: themes },
       '--ink': { description: '用 #RRGGBB 设置目标色板的墨色。' },
       '--bg': { description: '用 #RRGGBB 设置目标色板的背景色。' },
@@ -61,10 +72,10 @@ export function optionGroups(): Record<string, Record<string, OptionInfo>> {
       '--dot-size': { description: '设置墨点半径，保留各主题的相对倍率。', values: descriptions(dotSizes) },
       '--texture': { description: '控制背景隐纹。', values: descriptions(switches) },
       '--controls': { description: '控制 HTML 页面的控件。', values: descriptions(switches) },
-      '--black': { description: 'ingest、gen 设置黑场，取 0 到 1 之间且小于白场的数。' },
-      '--white': { description: 'ingest、gen 设置白场，取 0 到 1 之间且大于黑场的数。' },
-      '--gamma': { description: 'ingest、gen 设置正数 gamma 以调节中间调。' },
-      '--seed': { description: 'ingest、gen 设置随机种子，取安全整数。' },
+      '--black': { description: '创建配方时设置黑场，取 0 到 1 之间且小于白场的数。' },
+      '--white': { description: '创建配方时设置白场，取 0 到 1 之间且大于黑场的数。' },
+      '--gamma': { description: '创建配方时设置正数 gamma 以调节中间调。' },
+      '--seed': { description: '创建配方时设置随机种子，取安全整数。' },
       '--param': { description: 'gen 的数值参数，按 name=value 重复传入。' },
       '--lum': { description: 'gen expr 的亮度表达式，必填。' },
       '--mask': { description: 'gen expr 的遮罩表达式，省略时亮度大于零处取一。' },
@@ -119,7 +130,7 @@ function motionPatch(list: string, generated: boolean) {
 }
 
 type StringOption = 'motion-preset' | 'interact' | 'interact-strength' | 'theme' | 'ink' | 'bg' | 'hl'
-  | 'dot-size' | 'texture' | 'controls' | 'style';
+  | 'dot-size' | 'texture' | 'controls' | 'style' | 'fill-text';
 export type RecipeOptions = Partial<Record<StringOption, string>> & { ripple?: boolean; 'no-ripple'?: boolean };
 
 function dotSizePatch(recipe: Record<string, unknown>, word: string) {
@@ -159,6 +170,7 @@ export function applyRecipeOptions(base: object, options: RecipeOptions): Record
   }
   if (options.theme !== undefined) recipe.theme = selectWord(themes, options.theme, '--theme');
   if (options.style !== undefined) recipe = mergePatch(recipe, { skin: { kind: selectWord(styles, options.style, '--style') } });
+  if (options['fill-text'] !== undefined) recipe = mergePatch(recipe, { skin: { text: options['fill-text'] } });
   const colors: Record<string, string> = {};
   for (const key of ['ink', 'bg', 'hl'] as const) {
     const color = options[key];

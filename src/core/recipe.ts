@@ -7,7 +7,7 @@ export type SceneTheme = 'dark' | 'paper';
 export type Theme = SceneTheme | 'auto';
 export type Tone = { black: number; white: number; gamma: number };
 export type RecipeField = { w: number; h: number; lum: string; mask: string; hl: string; region?: string };
-export const genTypes = ['wave', 'expr'] as const;
+export const genTypes = ['wave', 'helix', 'rain', 'sphere', 'torus', 'loader', 'expr'] as const;
 export type GenType = typeof genTypes[number];
 export type GenSource = {
   type: GenType; params?: Record<string, number>; lum?: string; mask?: string; region?: string; speed?: number;
@@ -30,7 +30,7 @@ interface RecipeBase {
   seed: number;
   grid: { cols: number; rows: number };
   tone: Tone;
-  skin: { kind: SkinKind; thr: number; dotScale: number; alphaCurve: number; ramp?: string };
+  skin: { kind: SkinKind; thr: number; dotScale: number; alphaCurve: number; ramp?: string; text?: string };
   palette: { dark: Colors; paper: Colors };
   theme: Theme;
   controls?: boolean;
@@ -46,6 +46,7 @@ export type Recipe = ImageRecipe | GeneratedRecipe;
 export const DEFAULT_TONE: Tone = { black: 0.06, white: 0.9, gamma: 1.2 };
 export const DEFAULT_SKIN: Recipe['skin'] = { kind: 'dots', thr: 0.015, dotScale: dotSizes.normal.value, alphaCurve: 0.7 };
 export const DEFAULT_RAMP = ' .:-=+*#%@';
+export const DEFAULT_FILL = 'const ink = sample(x, y); draw(ink); ';
 export const DEFAULT_HL_AMT = 0.7;
 export const DEFAULT_TEXTURE = { on: true, amt: 0.12 };
 export const DEFAULT_PALETTE = {
@@ -254,11 +255,15 @@ export function parseRecipe(json: unknown): Recipe {
   const kind = skin.kind as SkinKind;
   const parsedSkin: Recipe['skin'] = { ...skin, kind, thr: numeric(skin.thr, 'skin.thr', 0, 1),
     dotScale: positive(skin.dotScale, 'skin.dotScale'), alphaCurve: positive(skin.alphaCurve, 'skin.alphaCurve') };
-  if (skin.ramp !== undefined || kind === 'ascii') {
+  if (skin.ramp !== undefined || kind === 'ascii' || kind === 'ascii-outline') {
     parsedSkin.ramp = text(skin.ramp === undefined ? DEFAULT_RAMP : skin.ramp, 'skin.ramp');
     if (!parsedSkin.ramp.length || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(parsedSkin.ramp)) {
       throw new RecipeError('skin.ramp', 'expected a nonempty, single-line ramp of printable characters');
     }
+  }
+  if (skin.text !== undefined || kind === 'text') {
+    parsedSkin.text = text(skin.text === undefined ? DEFAULT_FILL : skin.text, 'skin.text');
+    if (!parsedSkin.text.length) throw new RecipeError('skin.text', 'expected nonempty fill text');
   }
   const p = object(r.palette, 'palette');
   const tone = parseTone(r.tone);

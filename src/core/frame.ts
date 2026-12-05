@@ -11,10 +11,13 @@ export type Frame = {
 };
 export type SubFrame = Pick<Frame, 'cols' | 'rows' | 'V' | 'R'>;
 
-// Braille reads the high-resolution field. Retained frames can be exported after another seek.
-const generatedTimes = new WeakMap<Frame, number>();
+// A retained frame must resample its own field and motion, even after another seek.
+const frameTimes = new WeakMap<Frame, number>();
+export function timeForFrame(frame: Frame) {
+  return frameTimes.get(frame) ?? 0;
+}
 export function fieldForFrame(scene: Scene, frame: Frame) {
-  return scene.fieldAt(generatedTimes.get(frame) ?? 0);
+  return scene.fieldAt(timeForFrame(frame));
 }
 
 function bilinear(field: Float32Array, i: number, stride: number, ax: number, ay: number) {
@@ -27,7 +30,7 @@ function seconds(t: number) {
   return Math.max(0, t);
 }
 
-function sampleGrid(scene: Scene, t: number, cols: number, rows: number, subgrid: boolean) {
+function sampleGrid(scene: Scene, t: number, cols: number, rows: number, subgrid: boolean, mask?: Float32Array) {
   const { fw, fh, recipe } = scene, n = cols * rows;
   const field = scene.fieldAt(t);
   const V = new Float32Array(n), H = new Float32Array(n), GX = new Float32Array(n), GY = new Float32Array(n);
@@ -53,6 +56,7 @@ function sampleGrid(scene: Scene, t: number, cols: number, rows: number, subgrid
       GX[i] = bilinear(field.GXf, k, fw, ax, ay);
       GY[i] = bilinear(field.GYf, k, fw, ax, ay);
       R[i] = field.Rf[Math.round(fy) * fw + Math.round(fx)];
+      if (mask) mask[i] = bilinear(field.Mf, k, fw, ax, ay);
     }
   }
   return { cols, rows, V: enhanceInk(V, GX, GY, cols, scene.look), H, GX, GY, R };
@@ -74,13 +78,18 @@ export function sample(scene: Scene, t: number): Frame {
     }
   }
   const frame = { ...grid, x, y, a };
-  if (scene.recipe.source.gen) generatedTimes.set(frame, t);
+  frameTimes.set(frame, t);
   return frame;
 }
 
-export function sampleSub(scene: Scene, t: number, gridCols: number, gridRows: number, sx: number, sy: number): SubFrame {
+export function sampleSub(scene: Scene, t: number, gridCols: number, gridRows: number, sx: number, sy: number): SubFrame;
+export function sampleSub(scene: Scene, t: number, gridCols: number, gridRows: number, sx: number, sy: number,
+  withMask: true): SubFrame & { mask: Float32Array };
+export function sampleSub(scene: Scene, t: number, gridCols: number, gridRows: number, sx: number, sy: number,
+  withMask = false): SubFrame & { mask?: Float32Array } {
   const cols = integer(gridCols, 'gridCols', 1) * integer(sx, 'sx', 1);
   const rows = integer(gridRows, 'gridRows', 1) * integer(sy, 'sy', 1);
-  const { V, R } = sampleGrid(scene, seconds(t), cols, rows, true);
-  return { cols, rows, V, R };
+  const mask = withMask ? new Float32Array(cols * rows) : undefined;
+  const { V, R } = sampleGrid(scene, seconds(t), cols, rows, true, mask);
+  return mask ? { cols, rows, V, R, mask } : { cols, rows, V, R };
 }

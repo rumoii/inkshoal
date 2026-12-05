@@ -5,6 +5,7 @@ export { createScene } from './scene';
 export { stillTime } from './motion';
 export { sample, sampleSub } from './frame';
 export { marks } from './marks';
+export { defaultGlyphTable, type GlyphTable } from './skins/outline';
 export { dots } from './skins/dots';
 export { toSVG } from './export/svg';
 export { toText } from './export/text';
