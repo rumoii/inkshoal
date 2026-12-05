@@ -604,9 +604,10 @@ it('lists the same four groups, words and Chinese descriptions in options and op
     '--interact': ['none', 'vortex', 'repel', 'scatter', 'lens'], '--interact-strength': ['gentle', 'normal', 'strong'],
     '--dot-size': ['small', 'normal', 'large'], '--theme': ['dark', 'paper', 'auto'], '--fit': ['contain', 'cover'],
     '--texture': ['on', 'off'], '--controls': ['on', 'off'], '--ripple': [], '--no-ripple': [],
-    '--ink': [], '--bg': [], '--hl': [], '--transparent': [], '--size': [], '--patch': [],
+    '--ink': [], '--bg': [], '--hl': [], '--transparent': [], '--size': [], '--patch': [], '--name': [],
   };
   const entries = Object.assign({}, ...Object.values(groups));
+  expect(entries['--output'].description).toContain('.js');
   for (const [flag, words] of Object.entries(expected)) {
     const entry = entries[flag];
     expect(entry.description).toMatch(/\p{Script=Han}/u);

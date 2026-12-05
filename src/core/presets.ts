@@ -90,7 +90,7 @@ export function optionGroups(): Record<string, Record<string, OptionInfo>> {
       '--patch': { description: '从 JSON 对象文件覆盖最终配方，嵌套对象按键合并，数组整体替换。' },
     },
     导出: {
-      '--output': { description: '用 -o 或 --output 指定输出文件，render 按扩展名导出 SVG、PNG、HTML 或 TXT。' },
+      '--output': { description: '用 -o 或 --output 指定输出文件，render 按扩展名导出 SVG、PNG、HTML、TXT，或 .js 网页组件。' },
       '--transparent': { description: 'SVG、PNG 使用透明背景，同时去掉隐纹点。' },
       '--size': { description: 'render 指定 SVG、PNG 画布像素宽高。gen 按每格 8 像素换算，与 --cols、--rows 互斥。' },
       '--fit': { description: '选择图案在指定尺寸内的缩放方式，默认 contain。', values: fits },
@@ -99,6 +99,7 @@ export function optionGroups(): Record<string, Record<string, OptionInfo>> {
       '--rows': { description: '指定 gen 的正整数行数，缺省取列数的一半并四舍五入。' },
       '--t': { description: '指定导出帧的时间，单位为秒。' },
       '--title': { description: '指定 HTML 页标题。' },
+      '--name': { description: '指定 .js 组件的名字，用于 <inkshoal-art name>，缺省取文件名；只用小写字母、数字和连字符，以字母开头。' },
       '--text': { description: '选择 TXT 字符。', values: { braille: '使用盲文点阵。', ascii: '使用 ASCII 明暗字符。' } },
     },
   };
