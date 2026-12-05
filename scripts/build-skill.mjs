@@ -24,11 +24,13 @@ const license = await readLicense(packageDir, pkg.version);
 const header = `${pkg.name} ${pkg.version}\nLicense: ${pkg.license}\nSource: ${source}\n\n`;
 const hasPage = existsSync('src/web/page.ts') && existsSync('src/web/page.html');
 const webTemplate = hasPage ? await readFile('dist/web-template.html') : undefined;
+const hasComponent = existsSync('src/web/component.ts');
+const runtime = hasComponent ? await readFile('dist/inkshoal-art.runtime.js') : undefined;
 
 const bin = resolve('skill/bin'), dist = resolve('dist');
 // Publish the executable after its companion files.
 const fonts = ['JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf', 'OFL.txt'];
-const files = ['resvg.wasm', 'THIRD_PARTY_NOTICES.txt', ...fonts, 'web-template.html', 'inkshoal.mjs'];
+const files = ['resvg.wasm', 'THIRD_PARTY_NOTICES.txt', ...fonts, 'web-template.html', 'inkshoal-art.runtime.js', 'inkshoal.mjs'];
 await mkdir(dist, { recursive: true });
 const stage = await mkdtemp(join(dist, '.skill-build-'));
 try {
@@ -38,11 +40,13 @@ try {
   for (const file of fonts) await copyFile(join('assets/fonts', file), join(stage, file));
   await writeFile(join(stage, 'THIRD_PARTY_NOTICES.txt'), Buffer.concat([Buffer.from(header), license]));
   if (webTemplate) await writeFile(join(stage, 'web-template.html'), webTemplate);
+  if (runtime) await writeFile(join(stage, 'inkshoal-art.runtime.js'), runtime);
 
   await mkdir(bin, { recursive: true });
   for (const file of files) {
     const target = join(bin, file);
     if (file === 'web-template.html' && !webTemplate) await rm(target, { force: true });
+    else if (file === 'inkshoal-art.runtime.js' && !runtime) await rm(target, { force: true });
     else await rename(join(stage, file), target);
   }
 } finally {

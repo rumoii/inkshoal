@@ -20,9 +20,6 @@ export type Marks = DotMarks | SquareMarks | GlyphMarks;
 
 export function checkExport(recipe: Recipe, extension: string) {
   const kind = recipe.skin.kind;
-  if (extension === '.html' && (kind !== 'dots' || recipe.source.gen)) {
-    throw new Error('style ' + kind + ': ' + extension + ' export comes in a later version; use .txt');
-  }
   if ((extension === '.svg' || extension === '.png') && kind === 'text' && /[^\x00-\x7f]/u.test(recipe.skin.text ?? '')) {
     throw new Error('non-ASCII fill text: SVG/PNG export comes in a later version; use .txt or the web component');
   }

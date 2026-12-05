@@ -188,7 +188,10 @@ describe('inkshoal-art runtime bundle', () => {
   it('registers once across duplicate loads, validates recipes, handles late registration and clean disconnect', () => {
     expect(existsSync(runtimePath)).toBe(true);
     const code = readFileSync(runtimePath, 'utf8');
-    expect(code.length).toBeLessThanOrEqual(40 * 1024);
+    // All six styles plus the JetBrains Mono glyph-table fallback (about 5 KB) bring the
+    // runtime to ~49.7 KB minified, ~21 KB gzip. Past this budget, load the fallback table
+    // lazily instead of raising the limit again.
+    expect(code.length).toBeLessThanOrEqual(52 * 1024);
 
     const env = createBrowserSandbox();
     // Load runtime twice in the same page context

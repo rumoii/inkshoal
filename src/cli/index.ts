@@ -11,6 +11,7 @@ import { applyRecipeOptions, defaultStyles, fits, interactionPresets, isObject, 
   type RecipeOptions } from '../core/presets';
 import { DEFAULT_HL_AMT, DEFAULT_PALETTE, DEFAULT_SKIN, DEFAULT_TEXTURE, genTypes, integer } from '../core/recipe';
 import { decodeImage } from './ffmpeg';
+import { componentName, renderComponent } from './component';
 import { renderHTML } from './html';
 import { svgToPNG, svgToRGBA, titleToRGBA } from './raster';
 
@@ -158,22 +159,29 @@ function generate(args: string[]) {
 async function render(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     ...recipeOptions, output, t: string, 'cell-px': string, cols: string, text: string, title: string,
-    transparent: flag, size: string, fit: string,
+    transparent: flag, size: string, fit: string, name: string,
   } });
   const { input, out } = paths(positionals, values.output);
   const ext = extname(out).toLowerCase();
-  if (!['.svg', '.png', '.html', '.txt'].includes(ext)) throw new Error('-o: expected an .svg, .png, .html or .txt filename');
+  if (!['.svg', '.png', '.html', '.js', '.txt'].includes(ext)) throw new Error('-o: expected an .svg, .png, .html, .js or .txt filename');
+  if (values.name !== undefined && ext !== '.js') throw new Error('--name: only applies to a .js component output');
+  const name = ext === '.js' ? componentName(values.name ?? basename(out, extname(out))) : '';
   if (existsSync(out) && !relative(realpathSync(input), realpathSync(out))) {
     throw new Error('-o: choose an output path different from the input recipe');
   }
   const { recipe: original, saveControls } = configure(readObject(input, 'input recipe'), values);
   checkExport(original, ext);
-  if (ext === '.html' || ext === '.txt') {
+  if (ext === '.html' || ext === '.js' || ext === '.txt') {
     const imageOption = (['transparent', 'size', 'fit'] as const).find(key => values[key] !== undefined);
     if (imageOption) throw new Error(`--${imageOption}: choose an .svg or .png output`);
   }
   const recipe = resampleRecipe(original, numberOption(values.cols, original.grid.cols, '--cols'));
   const theme = recipe.theme;
+  if (ext === '.js') {
+    writeOutput(out, renderComponent(forFile(recipe, saveControls), name, basename(out)));
+    console.log(`${out} (<inkshoal-art name="${name}">)`);
+    return;
+  }
   if (ext === '.html') {
     writeOutput(out, renderHTML(forFile(recipe, saveControls), values.title));
     console.log(out);
@@ -225,7 +233,7 @@ async function main() {
     }
     return;
   }
-  throw new Error('Usage: inkshoal ingest <image> -o <recipe.json> | gen <type> -o <recipe.json> | text "<title>" -o <recipe.json> | render <recipe.json> -o <out.svg|out.png|out.html|out.txt> | options [--json]');
+  throw new Error('Usage: inkshoal ingest <image> -o <recipe.json> | gen <type> -o <recipe.json> | text "<title>" -o <recipe.json> | render <recipe.json> -o <out.svg|out.png|out.html|out.js|out.txt> | options [--json]');
 }
 
 main().catch((err: unknown) => {

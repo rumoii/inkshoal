@@ -99,13 +99,6 @@ it('creates expr from pixel size, honors explicit options then patch, and reject
     palette: { dark: { ink: '#123456' } }, source: { gen: { speed: 2, mask: '1', region: '4' } } });
   expect(cli('render', out, '-o', txt).status).toBe(0);
   expect(readFileSync(txt, 'utf8')).toBe(Array(3).fill('     @@@@@').join('\n'));
-  const dest = join(dir, 'invalid.html'), html = cli('render', out, '-o', dest);
-  expect(html.stderr.trim()).toBe('style ascii: .html export comes in a later version; use .txt');
-  expect(html.status).toBe(1);
-  expect(existsSync(dest)).toBe(false);
-  const genDots = cli('render', out, '--style', 'dots', '-o', dest);
-  expect(genDots.status).toBe(1);
-  expect(genDots.stderr.trim()).toBe('style dots: .html export comes in a later version; use .txt');
   for (const [type, args, hint] of [
     ['expr', [], '--lum'], ['expr', ['--lum', 'x.y'], 'source.gen.lum'],
     ['wave', ['--lum', '1'], '--lum'], ['wave', ['--mask', '1'], '--mask'],
@@ -145,9 +138,6 @@ it('uses bundled weights for ASCII titles, accepts appearance options and reject
   const saved = readFileSync(out, 'utf8');
   expect(JSON.parse(saved)).toMatchObject({ skin: { kind: 'ascii' }, palette: { dark: { ink: '#123456' } } });
   expect(JSON.parse(saved).field.mask).not.toBe(bold.field.mask);
-  const html = cli('render', out, '-o', join(dir, 'invalid.html'));
-  expect(html.status).toBe(1);
-  expect(html.stderr.trim()).toBe('style ascii: .html export comes in a later version; use .txt');
   for (const bad of ['中文', 'A\nB', '\x7f']) {
     const result = cli('text', bad, '-o', out);
     expect(result.status).toBe(1);
@@ -417,8 +407,63 @@ it('bundles the fixture page, escapes titles, and round trips inert recipe data 
     writeFileSync(input, JSON.stringify(pattern()));
     expect(cli('render', input, '-o', out).status).toBe(0);
     expect(readFileSync(out, 'utf8')).toContain('<title>inkshoal</title>');
+
+    // Every source and style renders as a page now that the page draws all Marks.
+    const wave = join(dir, 'wave.json');
+    expect(cli('gen', 'wave', '--cols', '12', '-o', wave).status).toBe(0);
+    const genPage = cli('render', wave, '--style', 'microdot', '-o', out);
+    expect(genPage.stderr).toBe('');
+    expect(genPage.status).toBe(0);
+    const genData = readFileSync(out, 'utf8').match(/type="application\/json">([\s\S]*?)<\/script>/)![1];
+    expect(JSON.parse(genData)).toMatchObject({ skin: { kind: 'microdot' }, source: { gen: { type: 'wave' } } });
   } finally {
     unlinkSync(template);
+  }
+});
+
+it('writes a component file that registers the recipe with the bundled runtime', () => {
+  const runtime = join(dir, 'inkshoal-art.runtime.js'), input = join(dir, 'wave.json');
+  const out = join(dir, 'wave-card.js'), named = join(dir, 'Card One.js');
+  expect(cli('gen', 'wave', '--cols', '12', '-o', input).status).toBe(0);
+  const missing = cli('render', input, '-o', out);
+  expect(missing.status).toBe(1);
+  expect(missing.stderr).toMatch(/inkshoal-art\.runtime\.js.*pnpm build/i);
+  expect(existsSync(out)).toBe(false);
+
+  writeFileSync(runtime, 'globalThis.InkshoalArt = { register(name, recipe) { globalThis.got.push([name, recipe]); } };\n');
+  try {
+    const result = cli('render', input, '--style', 'ascii-outline', '--ink', '#336699', '-o', out);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const code = readFileSync(out, 'utf8');
+    expect(code).toContain('<inkshoal-art name="wave-card"></inkshoal-art>');
+    const sandbox = { got: [] as [string, unknown][] };
+    runInNewContext(code, sandbox);
+    expect(sandbox.got).toHaveLength(1);
+    expect(sandbox.got[0][0]).toBe('wave-card');
+    expect(parseRecipe(sandbox.got[0][1])).toMatchObject({ skin: { kind: 'ascii-outline' },
+      palette: { dark: { ink: '#336699' } }, source: { gen: { type: 'wave' } } });
+
+    // Recipe text cannot close a surrounding script element when the file is inlined.
+    const note = 'x </script> y';
+    writeFileSync(input, JSON.stringify({ ...JSON.parse(readFileSync(input, 'utf8')), note }));
+    expect(cli('render', input, '--name', 'noted', '-o', out).status).toBe(0);
+    const escaped = readFileSync(out, 'utf8');
+    expect(escaped).not.toContain('</script>');
+    const again = { got: [] as [string, unknown][] };
+    runInNewContext(escaped, again);
+    expect(again.got[0]).toMatchObject(['noted', { note }]);
+
+    const badName = cli('render', input, '-o', named);
+    expect(badName.status).toBe(1);
+    expect(badName.stderr.trim()).toMatch(/^--name: /);
+    expect(existsSync(named)).toBe(false);
+    expect(cli('render', input, '--name', '9lives', '-o', out).status).toBe(1);
+    const sized = cli('render', input, '--size', '64x64', '-o', out);
+    expect(sized.status).toBe(1);
+    expect(sized.stderr.trim()).toBe('--size: choose an .svg or .png output');
+  } finally {
+    for (const file of [runtime, out]) if (existsSync(file)) unlinkSync(file);
   }
 });
 

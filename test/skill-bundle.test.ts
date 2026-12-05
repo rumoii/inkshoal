@@ -7,11 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const files = ['inkshoal.mjs', 'resvg.wasm', 'web-template.html', 'THIRD_PARTY_NOTICES.txt'];
+const files = ['inkshoal.mjs', 'resvg.wasm', 'web-template.html', 'inkshoal-art.runtime.js', 'THIRD_PARTY_NOTICES.txt'];
 // 24 × 24 RGBA, a 12 × 12 white square centered on black.
 const square = 'iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAACXBIWXMAAAAAAAAAAQCEeRdzAAAAQklEQVR4nO2UgQkAMAjDWvD/lx07YBRBwUFzgIEoEkBikJgcfrFgcaLM2nGRrAm6CAsUTiRxosWJ+PgtVbxkyf+JDu8iBGA4o0LkAAAAAElFTkSuQmCC';
 
-it('ingests PNG and SVG and renders all four formats from a detached skill/bin', ({ skip }) => {
+it('ingests PNG and SVG and renders every format from a detached skill/bin', ({ skip }) => {
   for (const script of ['build-web.mjs', 'build-skill.mjs']) {
     execFileSync(process.execPath, [join(root, 'scripts', script)], { cwd: root, windowsHide: true });
   }
@@ -30,6 +30,7 @@ it('ingests PNG and SVG and renders all four formats from a detached skill/bin',
     const wasm = createRequire(import.meta.url).resolve('@resvg/resvg-wasm/index_bg.wasm');
     expect(readFileSync(join(bin, 'resvg.wasm')).equals(readFileSync(wasm))).toBe(true);
     expect(readFileSync(join(bin, 'web-template.html')).equals(readFileSync(join(root, 'dist/web-template.html')))).toBe(true);
+    expect(readFileSync(join(bin, 'inkshoal-art.runtime.js')).equals(readFileSync(join(root, 'dist/inkshoal-art.runtime.js')))).toBe(true);
     const pkg = JSON.parse(readFileSync(join(dirname(wasm), 'package.json'), 'utf8'));
     const notice = readFileSync(join(bin, 'THIRD_PARTY_NOTICES.txt'), 'utf8');
     expect(notice).toContain(`@resvg/resvg-wasm ${pkg.version}`);
@@ -73,6 +74,10 @@ it('ingests PNG and SVG and renders all four formats from a detached skill/bin',
     expect(html).toContain('<title>disc.svg</title>');
     expect(html).toContain('id="inkshoal-recipe" type="application/json"');
     expect(html).not.toMatch(/<!--INKSHOAL:(TITLE|RECIPE|SCRIPT)-->/);
+    node(entry, 'render', 'disc.json', '-o', 'disc-card.js');
+    const component = readFileSync(join(dir, 'disc-card.js'), 'utf8');
+    expect(component).toContain('<inkshoal-art name="disc-card">');
+    expect(component).toContain(';globalThis.InkshoalArt.register("disc-card", {');
     expect(readFileSync(join(dir, 'frame.txt'), 'utf8')).toMatch(/^[\u2800-\u28ff]{12}(?:\n[\u2800-\u28ff]{12}){5}$/u);
   } finally {
     expect(dirname(realpathSync(dir))).toBe(temp);
