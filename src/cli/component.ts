@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { serializeRecipe, type Recipe } from '../core';
+import { NOTICE } from './notice';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
@@ -22,6 +23,6 @@ export function renderComponent(recipe: Recipe, name: string, file: string): str
   // Escaping "<" keeps the file safe to paste inside a <script> element.
   const data = serializeRecipe(recipe).replaceAll('<', '\\u003c');
   const usage = `<script src="${file.replaceAll('<', '\\u003c')}"><\\/script> <inkshoal-art name="${name}"></inkshoal-art>`;
-  return `/* inkshoal component. Usage: ${usage.replaceAll('*/', '* /')} */\n${runtime.trimEnd()}\n`
+  return `/*! ${NOTICE} */\n/* inkshoal component. Usage: ${usage.replaceAll('*/', '* /')} */\n${runtime.trimEnd()}\n`
     + `;globalThis.InkshoalArt.register(${JSON.stringify(name)}, ${data});\n`;
 }

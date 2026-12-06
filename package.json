@@ -1,8 +1,23 @@
 {
   "name": "inkshoal",
   "version": "0.1.0",
+  "description": "Turn a sentence or an image into dot-matrix, halftone, ASCII and braille art: web components, single-file pages, PNG, SVG or terminal text. Built as an agent skill.",
+  "keywords": ["ascii-art", "dot-matrix", "halftone", "braille", "web-component", "generative-art", "agent-skill", "cli"],
+  "homepage": "https://github.com/rumoii/inkshoal#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rumoii/inkshoal.git"
+  },
+  "bugs": "https://github.com/rumoii/inkshoal/issues",
   "license": "MIT",
   "type": "module",
+  "files": [
+    "dist/cli.js",
+    "dist/web-template.html",
+    "dist/inkshoal-art.runtime.js",
+    "assets/fonts/*.ttf",
+    "assets/fonts/OFL.txt"
+  ],
   "engines": {
     "node": ">=20"
   },
@@ -12,7 +27,10 @@
   "scripts": {
     "build": "esbuild src/cli/index.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outfile=dist/cli.js --log-level=warning && esbuild src/core/index.ts --bundle --platform=browser --target=es2022 --format=esm --outfile=dist/core.js --log-level=warning && node scripts/build-web.mjs && node scripts/build-skill.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "verify": "pnpm build && pnpm typecheck && pnpm test",
+    "pack:skill": "pnpm build && node scripts/pack-skill.mjs",
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

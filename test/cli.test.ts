@@ -13,6 +13,7 @@ import { createScene, marks, parseRecipe, sample, sampleSub, stillTime, toSVG } 
 import { pattern } from './pattern';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const notice = `inkshoal v${JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version} | MIT License | (c) 2026 rumoii | https://github.com/rumoii/inkshoal`;
 let script: string, dir: string;
 const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 'missing.json',
   'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt',
@@ -406,6 +407,7 @@ it('bundles the fixture page, escapes titles, and round trips inert recipe data 
     expect(html).not.toMatch(/<!--INKSHOAL:(?:TITLE|RECIPE|SCRIPT)-->/);
     expect(html.match(/<script>([\s\S]*?)<\/script>/)?.[1]).toBe(code);
     expect(html).toContain('<title>&lt;title&gt; &quot; &#39; &amp; $&amp;</title>');
+    expect(html.startsWith('<!doctype html>\n<!-- ' + notice + ' -->\n')).toBe(true);
     const data = html.match(/<script id="inkshoal-recipe" type="application\/json">([\s\S]*?)<\/script>/)?.[1];
     expect(data).toContain('\\u003c/script>');
     expect(JSON.parse(data!)).toEqual(recipe);
@@ -462,6 +464,7 @@ it('writes a component file that registers the recipe with the bundled runtime',
     expect(result.status).toBe(0);
     const code = readFileSync(out, 'utf8');
     expect(code).toContain('<inkshoal-art name="wave-card"></inkshoal-art>');
+    expect(code.startsWith('/*! ' + notice + ' */\n')).toBe(true);
     const sandbox = { got: [] as [string, unknown][] };
     runInNewContext(code, sandbox);
     expect(sandbox.got).toHaveLength(1);

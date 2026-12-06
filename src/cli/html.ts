@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { serializeRecipe, type Recipe } from '../core';
+import { NOTICE } from './notice';
 
 function escapeTitle(title: string): string {
   return title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -32,5 +33,7 @@ export function renderHTML(recipe: Recipe, override?: string): string {
       throw new Error('web-template.html contains an unbuilt SCRIPT marker. Run pnpm build first.');
     });
   if (titles !== 1 || recipes !== 1) throw new Error('web-template.html requires one TITLE and one RECIPE marker. Run pnpm build first.');
-  return html;
+  // The notice goes after the doctype so the page stays in standards mode.
+  const doctype = /^<!doctype html>\r?\n?/i.exec(html)?.[0] ?? '';
+  return `${doctype.trimEnd() || '<!doctype html>'}\n<!-- ${NOTICE} -->\n${html.slice(doctype.length)}`;
 }

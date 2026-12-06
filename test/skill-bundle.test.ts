@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32, inflateRawSync } from 'node:zlib';
 import { expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -84,3 +85,63 @@ it('ingests PNG and SVG and renders every format from a detached skill/bin', ({ 
     rmSync(dir, { recursive: true, force: true });
   }
 }, 30_000);
+
+// Reads the archive the way an unzip tool does: central directory first, then each local entry.
+function unzip(zip: Buffer): Map<string, Buffer> {
+  const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const count = zip.readUInt16LE(end + 10);
+  let at = zip.readUInt32LE(end + 16);
+  const files = new Map<string, Buffer>();
+  for (let i = 0; i < count; i++) {
+    expect(zip.readUInt32LE(at)).toBe(0x02014b50);
+    const [method, crc, size, nameLength] = [zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 16),
+      zip.readUInt32LE(at + 24), zip.readUInt16LE(at + 28)];
+    const extra = zip.readUInt16LE(at + 30), comment = zip.readUInt16LE(at + 32), local = zip.readUInt32LE(at + 42);
+    const name = zip.toString('utf8', at + 46, at + 46 + nameLength);
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    const data = inflateRawSync(zip.subarray(start, start + zip.readUInt32LE(at + 20)));
+    expect([method, data.length, crc32(data)], name).toEqual([8, size, crc]);
+    files.set(name, data);
+    at += 46 + nameLength + extra + comment;
+  }
+  return files;
+}
+
+it('packs the skill and LICENSE into a zip whose CLI runs on its own', () => {
+  for (const script of ['build-web.mjs', 'build-skill.mjs']) {
+    execFileSync(process.execPath, [join(root, 'scripts', script)], { cwd: root, windowsHide: true });
+  }
+  const temp = realpathSync(tmpdir());
+  const dir = mkdtempSync(join(temp, 'inkshoal-zip-'));
+  try {
+    const zip = join(dir, 'skill.zip');
+    execFileSync(process.execPath, [join(root, 'scripts/pack-skill.mjs'), zip], { cwd: root, windowsHide: true });
+    const packed = unzip(readFileSync(zip));
+    for (const name of ['SKILL.md', 'LICENSE', 'references/expressions.md', 'references/svg.md', 'bin/OFL.txt', ...files.map(name => 'bin/' + name)]) {
+      expect(packed.has('inkshoal/' + name), name).toBe(true);
+    }
+    expect([...packed.keys()].every(name => name.startsWith('inkshoal/'))).toBe(true);
+    expect(packed.get('inkshoal/SKILL.md')).toEqual(readFileSync(join(root, 'skill/SKILL.md')));
+    expect(packed.get('inkshoal/LICENSE')!.toString('utf8')).toContain('MIT License');
+
+    const skill = join(dir, 'skills');
+    for (const [name, data] of packed) {
+      mkdirSync(dirname(join(skill, name)), { recursive: true });
+      writeFileSync(join(skill, name), data);
+    }
+    const entry = join(skill, 'inkshoal/bin/inkshoal.mjs');
+    const options = { cwd: dir, windowsHide: true, env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' } };
+    const node = (...args: string[]) => execFileSync(process.execPath, ['--no-global-search-paths', ...args], options);
+    node(entry, 'gen', 'wave', '--cols', '16', '-o', 'wave.json');
+    for (const ext of ['js', 'html', 'png']) node(entry, 'render', 'wave.json', '-o', 'wave.' + ext);
+    expect(readFileSync(join(dir, 'wave.js'), 'utf8')).toMatch(/^\/\*! inkshoal v[\d.]+ \| MIT License/);
+    expect([...readFileSync(join(dir, 'wave.png')).subarray(0, 4)]).toEqual([137, 80, 78, 71]);
+    writeFileSync(join(dir, 'disc.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg>');
+    node(entry, 'ingest', 'disc.svg', '-o', 'disc.json', '--cols', '12');
+    node(entry, 'render', 'disc.json', '-o', 'disc.png');
+    expect(readFileSync(join(dir, 'disc.png')).length).toBeGreaterThan(100);
+  } finally {
+    expect(dirname(realpathSync(dir))).toBe(temp);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
