@@ -19,7 +19,7 @@ const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 
   'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json',
   'rebuilt.json', 'transparent.json', 'transparent.png', 'adaptive.svg', 'layout.json', 'layout.png',
   'resvg.wasm', 'wave.json', 'expr.json', 'glyphs.txt', 'gen-patch.json',
-  'catalog.json', 'catalog.svg', 'catalog.png', 'catalog.txt', 'fill.txt', 'JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf'];
+  'catalog.json', 'catalog.svg', 'catalog.png', 'catalog.txt', 'fill.txt', 'self.svg', 'JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf'];
 
 beforeAll(() => {
   // Run the current entry point even on a fresh checkout before pnpm build.
@@ -218,7 +218,7 @@ it('round trips Unicode fill from arguments and files through TXT and rejects gr
       writeFileSync(dest, 'existing');
       const failure = cli('render', out, '-o', dest);
       expect(failure.status).toBe(1);
-      expect(failure.stderr.trim()).toBe('non-ASCII fill text: SVG/PNG export comes in a later version; use .txt or the web component');
+      expect(failure.stderr.trim()).toBe('non-ASCII fill text: SVG/PNG export comes in a later version; use .txt, .html or .js');
       expect(readFileSync(dest, 'utf8')).toBe('existing');
     }
   }
@@ -566,6 +566,16 @@ it('preserves the input when the export path names the recipe itself', () => {
   const r = cli('render', input, '-o', input);
   expect(r.status).toBe(1);
   expect(r.stderr).toMatch(/-o:.*different/);
+  expect(readFileSync(input, 'utf8')).toBe(original);
+});
+
+it('preserves the source image when ingest writes over its own input', () => {
+  const input = join(dir, 'self.svg');
+  const original = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><circle cx="10" cy="5" r="3"/></svg>';
+  writeFileSync(input, original);
+  const r = cli('ingest', input, '-o', input, '--cols', '12');
+  expect(r.status).toBe(1);
+  expect(r.stderr.trim()).toBe('-o: choose an output path different from the input image');
   expect(readFileSync(input, 'utf8')).toBe(original);
 });
 

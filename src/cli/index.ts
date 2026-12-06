@@ -30,6 +30,12 @@ function paths(positionals: string[], out: string | undefined) {
   return { input: positionals[0], out };
 }
 
+function requireDistinctOutput(input: string, out: string, kind: string) {
+  if (existsSync(input) && existsSync(out) && !relative(realpathSync(input), realpathSync(out))) {
+    throw new Error('-o: choose an output path different from the input ' + kind);
+  }
+}
+
 function numberOption(value: string | undefined, fallback: number, name: string): number {
   if (value === undefined) return fallback;
   const n = Number(value);
@@ -101,6 +107,7 @@ function saveNewRecipe(out: string, grid: Recipe['grid'], source: Recipe['source
 async function ingest(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { ...creationOptions, motion: string, outline: flag } });
   const { input, out } = paths(positionals, values.output);
+  requireDistinctOutput(input, out, 'image');
   const cols = integer(numberOption(values.cols, 140, '--cols'), '--cols', 1);
   const baseMotion = motionPresets.still.value;
   const motion = values.motion === undefined ? baseMotion : mergePatch(baseMotion, readObject(values.motion, '--motion'));
@@ -166,9 +173,7 @@ async function render(args: string[]) {
   if (!['.svg', '.png', '.html', '.js', '.txt'].includes(ext)) throw new Error('-o: expected an .svg, .png, .html, .js or .txt filename');
   if (values.name !== undefined && ext !== '.js') throw new Error('--name: only applies to a .js component output');
   const name = ext === '.js' ? componentName(values.name ?? basename(out, extname(out))) : '';
-  if (existsSync(out) && !relative(realpathSync(input), realpathSync(out))) {
-    throw new Error('-o: choose an output path different from the input recipe');
-  }
+  requireDistinctOutput(input, out, 'recipe');
   const { recipe: original, saveControls } = configure(readObject(input, 'input recipe'), values);
   checkExport(original, ext);
   if (ext === '.html' || ext === '.js' || ext === '.txt') {

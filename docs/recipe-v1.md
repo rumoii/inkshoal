@@ -239,19 +239,18 @@ const outline = marks(scene, t, { glyphTable: pageFontTable });
 
 ### 各格式支持范围
 
-| 配方与风格 | SVG | PNG | TXT | 独立 HTML |
+| 配方与风格 | SVG | PNG | TXT | 独立 HTML、组件 `.js` |
 | --- | --- | --- | --- | --- |
-| 图片、标题 + `dots` | 圆弧路径 | 支持 | `--text braille\|ascii` | 支持 |
-| 程序化来源 + `dots` | 圆弧路径 | 支持 | `--text braille\|ascii` | 报错 |
-| 所有来源 + `squares` | `<rect>` | 支持 | `--text braille\|ascii` | 报错 |
-| 所有来源 + `ascii`、`ascii-outline` | `<text>` | 支持 | 直接输出选中字符 | 报错 |
-| 所有来源 + `microdot` | 复用 `<circle>` 小圆点 | 支持 | 盲文字符 | 报错 |
-| 所有来源 + `text` | ASCII 填充 | ASCII 填充 | 支持中文等 Unicode 码点 | 报错 |
+| 所有来源 + `dots` | 圆弧路径 | 支持 | `--text braille\|ascii` | 支持 |
+| 所有来源 + `squares` | `<rect>` | 支持 | `--text braille\|ascii` | 支持 |
+| 所有来源 + `ascii`、`ascii-outline` | `<text>` | 支持 | 直接输出选中字符 | 支持 |
+| 所有来源 + `microdot` | 复用 `<circle>` 小圆点 | 支持 | 盲文字符 | 支持 |
+| 所有来源 + `text` | 仅 ASCII 填充 | 仅 ASCII 填充 | 支持中文等 Unicode 码点 | 支持中文等 Unicode 码点 |
 
-`text` 风格用非 ASCII 填充时，SVG 和 PNG 导出返回同一条单行错误，已有输出文件保留原内容。
+“所有来源”指图片、标题字和程序化来源（含表达式）。`text` 风格用非 ASCII 填充时，SVG 和 PNG 导出返回同一条单行错误，已有输出文件保留原内容。
 
 ```text
-non-ASCII fill text: SVG/PNG export comes in a later version; use .txt or the web component
+non-ASCII fill text: SVG/PNG export comes in a later version; use .txt, .html or .js
 ```
 
 当 `detail` 或 `edge` 大于零时，先对当前帧的 `V` 横向、纵向各取一次半径为 2 的均值，得到 5 × 5 模糊值 `blur`。边界按实际覆盖的格数取平均。对每个 `V > 0.003` 的格子，令 `g = min(1, hypot(GX, GY) × 0.5)`，将墨值更新为 `clamp(V + detail × (V − blur) + edge × g², 0, 1)`。两项均为零时直接返回原墨值。
@@ -293,6 +292,6 @@ const adaptive = toSVG(recipe, t, { theme: 'auto' });
 
 ### 独立 HTML
 
-`render -o image.html` 可将 `dots` 风格的图片配方（含标题字）嵌入可离线打开的单文件网页。程序化来源与其他风格的 HTML 导出会报错。`--title` 指定页标题，默认取 `source.name`，空标题回退到 `inkshoal`。标题按 HTML 转义，配方作为 `id="inkshoal-recipe"` 的 JSON 数据嵌入，`<` 编码为 `\u003c`。`--theme` 可设置嵌入配方的默认主题。
+`render -o page.html` 可将任意来源和风格的配方嵌入可离线打开的单文件网页。`--title` 指定页标题，默认取 `source.name`，空标题回退到 `inkshoal`。标题按 HTML 转义，配方作为 `id="inkshoal-recipe"` 的 JSON 数据嵌入，`<` 编码为 `\u003c`。`--theme` 可设置嵌入配方的默认主题。
 
 网页源文件齐备后，`pnpm build` 会将程序内联到 `dist/web-template.html`。CLI 从自身旁边读取该文件。缺少模板时，HTML 导出会提示先运行 `pnpm build`。
