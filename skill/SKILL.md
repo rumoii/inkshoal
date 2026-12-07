@@ -1,94 +1,95 @@
 ---
 name: inkshoal
-description: 用一句话或一张图生成点阵、半调、ASCII 字符画、U+2800 微点阵和代码填充风格的图形，静止或会动，可交成网页组件、单文件网页、PNG、SVG 或终端文本。用户说“点阵图”“半调图”“ASCII 字符画”“字符动画”“盲文点阵”“dot art”“点阵 logo 或图标”“点阵加载动画”“流动的字符背景”“旋转的 ASCII 球”“用代码拼出形状”时使用。不要用来手写字符画，不用于普通图片格式转换，也不用于画图表。
+description: Turns a sentence or an image into dot-matrix, halftone, ASCII, U+2800 braille-style and code-filled art, still or animated, delivered as a web component, a single-file web page, PNG, SVG or terminal text. Use when the user asks for dot art, halftone art, ASCII art or ASCII animation, braille dots, a dot-matrix logo or icon, a dot loading spinner, a flowing character background, a spinning ASCII sphere, or a shape spelled out in code (点阵图, 半调图, ASCII 字符画, 字符动画, 盲文点阵, 点阵 logo 或图标, 点阵加载动画, 流动的字符背景, 旋转的 ASCII 球, 用代码拼出形状). Do not use it to hand-write character art, to convert ordinary image formats, or to draw charts.
 ---
 
-# inkshoal 墨群
+# inkshoal
 
-用户说一句话，你用 inkshoal 交出一个能直接用的 demo；交付后主动提议还能加什么。**只做用户要的**：没提的动效、交互、格式和装饰都不加。
+The user says one sentence; you use inkshoal to deliver a demo they can use right away, then offer what could come next. **Make only what was asked for**: add no motion, interaction, format or decoration the user did not mention.
 
-一切从配方文件（`*.recipe.json`）出发：`ingest`、`gen`、`text` 生成配方，`render` 按扩展名导出。要改就改参数重新导出，不手改导出的文件。
+Everything starts from a recipe file (`*.recipe.json`). `ingest`, `gen` and `text` create recipes; `render` exports by file extension. To change a result, change options and export again; never edit exported files by hand.
 
-## 运行
+## Running
 
 ```
-node <本 skill 目录>/bin/inkshoal.mjs <命令>
+node <this skill's directory>/bin/inkshoal.mjs <command>
 ```
 
-需要 Node 20 以上。`ingest` 照片这类位图时还需要 ffmpeg 和 ffprobe（在 PATH 里，或用环境变量 `INKSHOAL_FFMPEG` 指向它们所在的目录）；SVG、`gen` 和 `text` 不需要。缺了 CLI 会报一行错，原样转告用户，不要自己去装。下文的 `inkshoal` 都指上面这条命令。`inkshoal options` 列出全部参数和可选词。
+Needs Node 22 or later. Ingesting bitmaps such as photos also needs ffmpeg and ffprobe, either on PATH or in the directory named by the `INKSHOAL_FFMPEG` environment variable; SVG, `gen` and `text` do not. When something is missing the CLI prints one line of error: pass it on to the user as is and do not install anything yourself. Below, `inkshoal` means the command above. `inkshoal options` lists every option and its words, and every command has `--help`.
 
-## 流程
+## Workflow
 
-1. **判断交什么。**
-   - 用户点名了格式（PNG、SVG、网页、终端、README 用），照做。README 用就交 `--theme auto` 的 SVG。
-   - 没点名、当前目录是前端项目（有 `package.json` 且用 React、Vue、Svelte、Next、Vite 等，或是一个 HTML 站点）：交**网页组件**，见“交付组件”。
-   - 没点名、也不在前端项目里：交**单文件网页** `x.html`，告诉用户双击打开。
-2. **选来源和风格**，查下面的对照表。表里没有的东西也能做：物件和角色走“画 SVG”，纹理、背景、几何动画、3D 小物体走 `gen expr`。
-3. **生成配方**，把用户说的外观、动效、交互参数一起带上（见“说法 → 参数”）。新配方默认静止、无交互、深色。
-4. **自检**（最多三轮）：用同样的风格和主题渲染一张 PNG（`render x.json -o check.png`），**打开亲眼看**。认不出主体、关键部位丢了、太暗太密，就改源图或参数重来。不能读图时渲染 `check.txt` 读字符画，并在交付时说明只做了文本自检。`text` 风格填的是中文等非 ASCII 文字时，PNG 会报错，改用 `check.txt` 自检，交付的网页或组件照常导出，不要改掉用户给的文字。三轮还不满意，交出最好的一版并说明不足。
-5. **导出**用户要的那一种格式。
-6. **交付后提议** 2–3 个和用途相关的下一步，比如：让它动起来、鼠标经过散开、换成项目的主题色、换一种风格、做成组件或透明底 PNG。只提议，用户选了才做。
+1. **Decide what to deliver.**
+   - The user named a format (PNG, SVG, web page, terminal, for a README): deliver that. For a README, deliver an SVG with `--theme auto`.
+   - No format named, and the current directory is a frontend project (a `package.json` using React, Vue, Svelte, Next, Vite and the like, or an HTML site): deliver a **web component**; see "Delivering a component".
+   - No format named and no frontend project: deliver a **single-file page** `x.html` and tell the user to open it by double-clicking.
+2. **Pick the source and style** from the table below. Things not in the table still work: objects and characters go through "draw an SVG"; textures, backgrounds, geometric animation and small 3D objects go through `gen expr`.
+3. **Pick the theme from where the art will live.** On a light page use `--theme paper`; on a dark page use `--theme dark` (the default); use `--theme auto` only when the page itself follows the system setting or the user asks for it. Read the host project's background color rather than guessing.
+4. **Create the recipe**, carrying the user's look, motion and interaction words as options (see "Words → options"). New recipes are still, non-interactive and dark unless told otherwise.
+5. **Check it yourself** (at most three rounds): render a PNG in the same style and theme (`render x.json -o check.png`) and **look at it**. If the subject is unrecognizable, key parts are lost, or it is too dark or too dense, change the source or options and try again. If you cannot read images, render `check.txt` and read the characters, and say at delivery that only a text check was done. When the `text` style is filled with Chinese or other non-ASCII text, PNG export fails: check with `check.txt` instead, export the page or component as usual, and keep the user's text. After three rounds, deliver the best version and say what falls short.
+6. **Export** the one format the user needs. For a component or page placed into a project, open the page in a browser once and confirm the art is visible on that background.
+7. **Offer 2–3 next steps** that fit the use, such as making it move, scattering on hover, switching to the project's theme color, another style, or a component or transparent PNG. Only offer; do them when the user picks one.
 
-## 来源和缺省风格
+## Sources and default styles
 
-| 用户要的 | 命令 | 缺省风格 |
+| The user wants | Command | Default style |
 | --- | --- | --- |
-| 照片、用户给的图 | `ingest <图片> -o x.json` | `dots` |
-| 图标、logo、物件、生物、吉祥物 | 先画 SVG（读 `references/svg.md`），再 `ingest x.svg -o x.json` | `dots`；锁、盾这类图标用 `squares`；ASCII 吉祥物用 `--outline --style ascii-outline`，但小于 60 列（小卡片、角落里的小图）时改用 `--style ascii`，边缘线条字符在小尺寸下会显得杂 |
-| 标题字、字标 | `text "INKSHOAL" -o x.json`（只支持 ASCII） | `dots` |
-| 流动的字符、波纹背景 | `gen wave -o x.json` | `ascii` |
-| DNA、螺旋 | `gen helix` | `microdot` |
-| 数字雨、代码瀑布 | `gen rain` | `text` |
-| 球、星球 | `gen sphere` | `ascii` |
-| 甜甜圈、圆环 | `gen torus` | `ascii-outline` |
-| 加载动画、按钮里的 loading | `gen loader` | `microdot` |
-| 其他纹理、背景、几何动画、3D 小物体 | `gen expr --lum "<表达式>"`（先读 `references/expressions.md`） | `ascii` |
+| A photo or an image they supply | `ingest <image> -o x.json` | `dots` |
+| An icon, logo, object, creature or mascot | Draw an SVG first (read `references/svg.md`), then `ingest x.svg -o x.json` | `dots`; icons such as locks and shields use `squares`; ASCII mascots use `--outline --style ascii-outline`, but below 60 columns (small cards, corner art) use `--style ascii`, because edge line characters look noisy when small |
+| A title or wordmark | `text "INKSHOAL" -o x.json` (ASCII only) | `dots` |
+| Flowing characters, a ripple background | `gen wave -o x.json` | `ascii` |
+| DNA, a helix | `gen helix` | `microdot` |
+| Digital rain, a code waterfall | `gen rain` | `text` |
+| A sphere or planet | `gen sphere` | `ascii` |
+| A donut or torus | `gen torus` | `ascii-outline` |
+| A loading animation, a spinner in a button | `gen loader`; give it at least 24px, since at 16px only 2–3 columns remain | `microdot` |
+| Any other texture, background, geometric animation or small 3D object | `gen expr --lum "<expression>"` (read `references/expressions.md` first) | `ascii` |
 
-`gen` 的参数用 `--param name=value` 调，`inkshoal gen <类型> --help` 列出该类型的参数名和缺省值；尺寸用 `--cols`、`--rows` 或 `--size 宽x高`。每个命令都有 `--help`。
+Tune `gen` with `--param name=value`; `inkshoal gen <type> --help` lists that type's parameters and defaults. Set size with `--cols`, `--rows` or `--size WxH`.
 
-## 说法 → 参数
+## Words → options
 
-`ingest`、`gen`、`text` 和 `render` 都接受这些参数。改已有作品时在 `render` 上加参数即可。
+`ingest`, `gen`, `text` and `render` all accept these options. To change an existing piece, add options to `render`.
 
-| 用户说 | 参数 |
+| The user says | Options |
 | --- | --- |
-| 点阵 / 方块像素 / ASCII / 线条感的 ASCII / 盲文或细点阵 / 用代码或文字填 | `--style dots` / `squares` / `ascii` / `ascii-outline` / `microdot` / `text` |
-| 用这段文字或这首诗填 | `--style text --fill-text "..."`，或 `--fill-file <文件>` |
-| 动起来、流动、旋转（gen 来源） | `--motion-preset flow` |
-| 会呼吸 / 慢慢呼吸 / 轻轻起伏 | `--motion-preset breathe` / `breathe-slow` / `breathe-subtle` |
-| 从散点聚拢出来 | 加 `assemble`，如 `--motion-preset breathe-slow,assemble` |
-| 鼠标经过时旋转 / 推开 / 散开 / 像放大镜 | `--interact vortex` / `repel` / `scatter` / `lens` |
-| 点一下有波纹 | `--ripple` |
-| 交互弱一点 / 强一点 | `--interact-strength gentle` / `strong` |
-| 浅色、纸色 / 跟随系统 | `--theme paper` / `--theme auto` |
-| 换墨色、背景色、高光色 | `--theme dark\|paper --ink '#RRGGBB'`，`--bg`、`--hl` 同理 |
-| 纸色下黑眼睛、深色部位也要有墨（照片式；SVG 默认是和深色主题一样的“越亮墨越多”） | `ingest --paper-ink invert` |
-| 轮廓和身体两种颜色 | `ingest --outline`，再用 `--patch` 写 `{"palette":{"dark":{"regions":["#000000","<身体色>","<轮廓色>"]}}}` |
-| 点大一点 / 小一点 | `--dot-size large` / `small` |
-| 背景干净 | `--texture off` |
-| 透明背景 | `--transparent`（只用于 PNG、SVG） |
-| 指定尺寸 | `--size 512x512`，铺满裁切加 `--fit cover` |
-| 网页里不要按钮（用户说了才加；组件本来就没有按钮） | `--controls off` |
-| 头发飘动、流泪这类局部动作 | `ingest --motion <文件>`，写法见 `references/svg.md` |
+| dots / square pixels / ASCII / line-art ASCII / braille or fine dots / filled with code or text (点阵 / 方块像素 / ASCII / 线条感的 ASCII / 盲文或细点阵 / 用代码或文字填) | `--style dots` / `squares` / `ascii` / `ascii-outline` / `microdot` / `text` |
+| fill it with this text or poem (用这段文字或这首诗填) | `--style text --fill-text "..."`, or `--fill-file <file>` |
+| make it move, flow, spin, for gen sources (动起来、流动、旋转) | `--motion-preset flow` |
+| breathing / slow breathing / gentle rise and fall (会呼吸 / 慢慢呼吸 / 轻轻起伏) | `--motion-preset breathe` / `breathe-slow` / `breathe-subtle` |
+| gathers from scattered dots (从散点聚拢出来) | add `assemble`, as in `--motion-preset breathe-slow,assemble` |
+| swirls / pushes away / scatters / magnifies under the mouse (鼠标经过时旋转 / 推开 / 散开 / 像放大镜) | `--interact vortex` / `repel` / `scatter` / `lens` |
+| ripples on click (点一下有波纹) | `--ripple` |
+| weaker / stronger interaction (交互弱一点 / 强一点) | `--interact-strength gentle` / `strong` |
+| light, paper / follow the system (浅色、纸色 / 跟随系统) | `--theme paper` / `--theme auto` |
+| another ink, background or highlight color (换墨色、背景色、高光色) | `--theme dark\|paper --ink '#RRGGBB'`; `--bg` and `--hl` work the same way |
+| black eyes and dark parts should carry ink on paper, photo-like; SVG by default inks bright parts on both themes (纸色下黑眼睛、深色部位也要有墨) | `ingest --paper-ink invert` |
+| outline and body in two colors (轮廓和身体两种颜色) | `ingest --outline`, then `--patch` with `{"palette":{"dark":{"regions":["#000000","<body color>","<outline color>"]}}}` |
+| bigger / smaller dots (点大一点 / 小一点) | `--dot-size large` / `small` |
+| a clean background (背景干净) | `--texture off` |
+| a transparent background (透明背景) | `--transparent` (PNG and SVG only) |
+| an exact size (指定尺寸) | `--size 512x512`; add `--fit cover` to fill and crop |
+| no buttons on the page; only when the user says so, components have none anyway (网页里不要按钮) | `--controls off` |
+| local motion such as waving hair or tears (头发飘动、流泪这类局部动作) | `ingest --motion <file>`; see `references/svg.md` |
 
-表里没有的，先查 `inkshoal options`；仍然没有，用 `--patch` 改配方字段。做不到的如实告诉用户，不拿别的效果顶替。
+For anything not in the table, check `inkshoal options` first; failing that, change recipe fields with `--patch`. If something cannot be done, say so plainly rather than substituting another effect.
 
-## 交付组件
+## Delivering a component
 
-1. `inkshoal render x.json -o <项目的静态目录>/<名字>.js`。文件名就是组件名（小写字母、数字、连字符），或用 `--name` 指定。
-2. 在页面引入一次：`<script src="/<名字>.js"></script>`。React、Vue 项目放进 `public/` 后，在 `index.html` 或根布局里引入。
-3. 在要放的位置写 `<inkshoal-art name="<名字>"></inkshoal-art>`。React 加 TypeScript 时，给 `inkshoal-art` 补一条 JSX 内置元素的类型声明。
-4. 组件跟着容器缩放，没给高度时按图形比例撑开；字符类风格的列数按容器宽度自动选（每格约 7px），圆点和方点保持配方的列数；要固定疏密就写 `cols="N"`。其他属性：`theme="dark|paper|auto"`、`paused`、`interactive="false"`；CSS 变量 `--inkshoal-bg` 设背景。
-5. 改完跑一次项目自己的构建或开发服务器，确认页面能打开。
+1. `inkshoal render x.json -o <project's static directory>/<name>.js`. The file name is the component name (lowercase letters, digits, hyphens), or set it with `--name`.
+2. Load it once on the page: `<script src="/<name>.js"></script>`. In React and Vue projects, put it in `public/` and load it from `index.html` or the root layout.
+3. Place `<inkshoal-art name="<name>"></inkshoal-art>` where it should appear. With React and TypeScript, add a JSX intrinsic element declaration for `inkshoal-art`.
+4. The component scales with its container and, with no height given, takes the art's aspect ratio. Character styles pick columns from the container width (about 7px per cell, at most 80 while animating); dots and squares keep the recipe's columns. Set `cols="N"` for a fixed density. Other attributes: `theme="dark|paper|auto"`, `paused`, `interactive="false"`, `label="<accessible name>"`; the CSS variable `--inkshoal-bg` sets the background. Full reference: `docs/component.md` in the inkshoal repository.
+5. Run the project's own build or dev server once and confirm the page opens and the art is visible.
 
-## 限制
+## Limits
 
-- 中文只能用在 `text` 风格的填充文字里，而且只能导出组件、网页和 `.txt`；`text` 命令的标题字只支持 ASCII。
-- 一次交付只做一个主体。
-- 还不支持视频输入。用户要把视频做成点阵动画时如实说明，不要只取一帧冒充。
+- Chinese works only as fill text in the `text` style, and only in components, pages and `.txt`; titles made with the `text` command are ASCII only.
+- One subject per delivery.
+- Video input is not supported yet. When the user wants a video turned into dot animation, say so; do not pass off a single frame.
 
-## 不要做的事
+## Do not
 
-- 不加用户没要的动效、交互、格式或装饰，也不替用户关掉网页按钮；提议归提议，用户选了才做。
-- 不手写字符画，不手改导出的 SVG、网页或组件文件。
-- 不拿来源不明的素材当源图，比如别家产品的图、商标、许可证不清楚的字体。用户自己提供的素材由用户负责。
+- Add motion, interaction, formats or decoration the user did not ask for, or turn off page buttons on their behalf. Offering is fine; act only when they choose.
+- Hand-write character art, or hand-edit exported SVG, page or component files.
+- Use sources of unclear origin, such as other products' images, trademarks, or fonts with unclear licenses. Material the user supplies is the user's responsibility.

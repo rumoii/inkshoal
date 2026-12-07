@@ -1,21 +1,21 @@
-# 画 SVG 源图和局部动作
+# Drawing SVG sources and local motion
 
-只有一句话、要的是物件、角色、图标或生物时，先画一张 SVG 再 `ingest`。不要手写字符或点阵当成品，手写的格子一定歪。
+When all you have is a sentence and the user wants an object, character, icon or creature, draw an SVG first and then `ingest` it. Never hand-write characters or dots as the result; hand-placed cells always come out crooked.
 
-## 画 SVG 的规则
+## Rules for the SVG
 
-点阵的疏密来自源图的**明暗**：越亮的地方墨越多。SVG 在纸色主题下默认也是这样（`--paper-ink keep`），所以图标主体在两种主题下都完整，黑色部位（眼睛、锁孔）在两种主题下都是洞。想要照片式，即纸色下越暗墨越多、黑眼睛有墨，`ingest` 时加 `--paper-ink invert`。
+Ink density comes from the source's **brightness**: the brighter a spot, the more ink. By default SVG keeps this on the paper theme too (`--paper-ink keep`), so an icon's body stays whole on both themes and black parts (eyes, keyholes) are holes on both. For a photo-like look, where darker parts carry more ink on paper and black eyes are inked, add `--paper-ink invert` to `ingest`.
 
-- **不画背景，留透明。** 程序按透明度抠出主体，主体里的黑色部位（眼睛、锁孔）才能保住。不要铺满幅的 `<rect>`。
-- **主体用灰阶，靠渐变表现体积**，比如背光面 `#5a5a5a`、受光面 `#f2f2f2`。最亮的颜色留给最想突出的部位。图标可以用纯白平涂，挖空的部位用黑色。
-- **轮廓要清楚**：主体占画面的 60–80%，四周留边。小于画面 1/40 的细节在 120 列下会丢。
-- 眼睛这类关键点，用一个深色的点加一个白色的高光点。
-- 不要写字，也不要描细线框；只有面积和明暗会变成墨。要字就用 `text` 命令。
-- 列数：头像、细节多的图 120–140 列，logo、图标和简单剪影 40–100 列。
+- **No background; leave it transparent.** The subject is cut out by transparency, which is what keeps black parts inside it (eyes, keyholes). Do not add a full-size `<rect>`.
+- **Draw the body in grays and show volume with gradients**, such as `#5a5a5a` on the shaded side and `#f2f2f2` on the lit side. Keep the brightest value for the part you most want to stand out. Icons may be flat white, with cut-outs in black.
+- **Keep the silhouette clear**: the subject fills 60–80% of the canvas with a margin all around. Details smaller than 1/40 of the canvas are lost at 120 columns.
+- For key points such as eyes, use a dark dot plus a white highlight dot.
+- No lettering and no thin outlines; only areas and brightness become ink. For words, use the `text` command.
+- Columns: portraits and detailed images 120–140; logos, icons and simple silhouettes 40–100.
 
-## 局部动作（用户要求时才加）
+## Local motion (only when the user asks)
 
-写一个 JSON 文件，`ingest` 时用 `--motion <文件>` 合并进去。坐标都是 0–1 的比例，原点在左上角。
+Write a JSON file and merge it with `--motion <file>` when you `ingest`. Coordinates are fractions from 0 to 1, with the origin at the top left.
 
 ```json
 {
@@ -24,5 +24,5 @@
 }
 ```
 
-- `sway`：左右摆动的带状区域，适合头纱、头发、鳍。`|u - cx|` 落在 `r0`–`r1` 之间、`v` 落在 `v0`–`v1` 之间的部分会摆动。
-- `drip`：从 `(u, v)` 往下滴落的高光，适合眼泪、水滴，`len` 是下落距离。
+- `sway`: a band that swings left and right, for veils, hair and fins. The part where `|u - cx|` lies between `r0` and `r1` and `v` lies between `v0` and `v1` sways.
+- `drip`: a highlight dripping down from `(u, v)`, for tears and water drops; `len` is how far it falls.
