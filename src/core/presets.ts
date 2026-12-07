@@ -85,7 +85,7 @@ export function optionGroups(): Record<string, Record<string, OptionInfo>> {
       '--controls': { description: 'Buttons on the HTML page.', values: descriptions(switches) },
       '--black': { description: 'Black point when creating a recipe: 0 to 1, below the white point.' },
       '--white': { description: 'White point when creating a recipe: 0 to 1, above the black point.' },
-      '--gamma': { description: 'Positive gamma for midtones when creating a recipe.' },
+      '--gamma': { description: 'Midtone curve when creating a recipe, a positive number: below 1 gives midtones more ink, above 1 less, 1 is linear.' },
       '--seed': { description: 'Random seed when creating a recipe, a safe integer.' },
       '--param': { description: 'gen: a numeric parameter as name=value; repeatable.' },
       '--lum': { description: 'gen expr: the brightness expression; required.' },

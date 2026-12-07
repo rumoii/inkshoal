@@ -53,3 +53,10 @@ try {
   for (const file of files) await rm(join(stage, file), { force: true });
   await rmdir(stage);
 }
+
+// The skill ships the component reference so an agent can finish React or Vue setup without
+// the repository; links that were relative to docs/ point at GitHub instead.
+const docs = 'https://github.com/rumoii/inkshoal/blob/main/docs/';
+const reference = (await readFile('docs/component.md', 'utf8'))
+  .replace(/\]\((?!https?:|#)([^)]+)\)/g, (_, path) => `](${docs}${path})`);
+await writeFile(resolve('skill/references/component.md'), reference);

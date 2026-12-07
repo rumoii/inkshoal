@@ -30,7 +30,7 @@ Other scripts:
 
 | Script | What it does |
 | --- | --- |
-| `pnpm build` | Bundles `dist/` and the self-contained `skill/bin/` |
+| `pnpm build` | Bundles `dist/` and the self-contained `skill/bin/`, and copies `docs/component.md` into `skill/references/` |
 | `pnpm pack:skill` | Builds and writes `release/inkshoal-skill-v<version>.zip` |
 | `pnpm showcase` | Builds and re-renders the README images in `docs/showcase/` |
 

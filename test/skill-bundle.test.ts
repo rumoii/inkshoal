@@ -118,9 +118,15 @@ it('packs the skill and LICENSE into a zip whose CLI runs on its own', () => {
     const zip = join(dir, 'skill.zip');
     execFileSync(process.execPath, [join(root, 'scripts/pack-skill.mjs'), zip], { cwd: root, windowsHide: true });
     const packed = unzip(readFileSync(zip));
-    for (const name of ['SKILL.md', 'LICENSE', 'references/expressions.md', 'references/svg.md', 'bin/OFL.txt', ...files.map(name => 'bin/' + name)]) {
+    for (const name of ['SKILL.md', 'LICENSE', 'references/expressions.md', 'references/svg.md', 'references/component.md',
+      'bin/OFL.txt', ...files.map(name => 'bin/' + name)]) {
       expect(packed.has('inkshoal/' + name), name).toBe(true);
     }
+    // The component reference is copied from docs/, where its links are relative to the repository.
+    const reference = packed.get('inkshoal/references/component.md')!.toString('utf8');
+    expect(reference).toContain('# ');
+    expect(reference.match(/\]\((?!https:\/\/)[^)#]+\)/g)).toBeNull();
+    expect(readFileSync(join(root, 'skill/SKILL.md'), 'utf8')).toContain('references/component.md');
     expect([...packed.keys()].every(name => name.startsWith('inkshoal/'))).toBe(true);
     expect(packed.get('inkshoal/SKILL.md')).toEqual(readFileSync(join(root, 'skill/SKILL.md')));
     expect(packed.get('inkshoal/LICENSE')!.toString('utf8')).toContain('MIT License');

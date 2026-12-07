@@ -22,7 +22,7 @@ Needs Node 22 or later. Ingesting bitmaps such as photos also needs ffmpeg and f
 1. **Decide what to deliver.**
    - The user named a format (PNG, SVG, web page, terminal, for a README): deliver that. For a README, deliver an SVG with `--theme auto`.
    - No format named, and the current directory is a frontend project (a `package.json` using React, Vue, Svelte, Next, Vite and the like, or an HTML site): deliver a **web component**; see "Delivering a component".
-   - No format named and no frontend project: deliver a **single-file page** `x.html` and tell the user to open it by double-clicking. Its buttons and labels follow `--lang`: pass `--lang zh` when the user writes in Chinese; the default is English.
+   - No format named and no frontend project: deliver a **single-file page** `x.html` and tell the user to open it by double-clicking. Its buttons and labels follow `render --lang`: pass `--lang zh` to `render` when the user writes in Chinese; the default is English.
 2. **Pick the source and style** from the table below. Things not in the table still work: objects and characters go through "draw an SVG"; textures, backgrounds, geometric animation and small 3D objects go through `gen expr`.
 3. **Pick the theme from where the art will live.** On a light page use `--theme paper`; on a dark page use `--theme dark` (the default); use `--theme auto` only when the page itself follows the system setting or the user asks for it. Read the host project's background color rather than guessing.
 4. **Create the recipe**, carrying the user's look, motion and interaction words as options (see "Words → options"). New recipes are still, non-interactive and dark unless told otherwise.
@@ -49,7 +49,7 @@ Tune `gen` with `--param name=value`; `inkshoal gen <type> --help` lists that ty
 
 ## Words → options
 
-`ingest`, `gen`, `text` and `render` all accept these options. To change an existing piece, add options to `render`.
+`ingest`, `gen`, `text` and `render` all accept these options. Options given to `render` change only that one export and leave the recipe as it was. To change an existing piece for good, run the `ingest`, `gen` or `text` command that made its recipe again with the new options, then export again.
 
 | The user says | Options |
 | --- | --- |
@@ -79,7 +79,7 @@ For anything not in the table, check `inkshoal options` first; failing that, cha
 1. `inkshoal render x.json -o <project's static directory>/<name>.js`. The file name is the component name (lowercase letters, digits, hyphens), or set it with `--name`.
 2. Load it once on the page: `<script src="/<name>.js"></script>`. In React and Vue projects, put it in `public/` and load it from `index.html` or the root layout.
 3. Place `<inkshoal-art name="<name>"></inkshoal-art>` where it should appear. With React and TypeScript, add a JSX intrinsic element declaration for `inkshoal-art`.
-4. The component scales with its container and, with no height given, takes the art's aspect ratio. Character styles pick columns from the container width (about 7px per cell, at most 80 while animating); dots and squares keep the recipe's columns. Set `cols="N"` for a fixed density. Given both width and height, the art fits inside and centers rather than filling, so for a full-bleed background create the recipe at the box's aspect ratio (`gen wave --size 1920x600`). Other attributes: `theme="dark|paper|auto"`, `paused`, `interactive="false"`, `label="<accessible name>"`; the CSS variable `--inkshoal-bg` sets the background. Full reference: `docs/component.md` in the inkshoal repository.
+4. The component scales with its container and, with no height given, takes the art's aspect ratio. Character styles pick columns from the container width (about 7px per cell, at most 80 while animating); dots and squares keep the recipe's columns. Set `cols="N"` for a fixed density. Given both width and height, the art fits inside with a 2% margin and centers rather than filling; for a background, create the recipe at the box's aspect ratio (`gen wave --size 1920x600`) so no extra space is left beyond that margin. Other attributes: `theme="dark|paper|auto"`, `paused`, `interactive="false"`, `label="<accessible name>"`; the CSS variable `--inkshoal-bg` sets the background. For the React declaration, Vue settings, deployment under a subpath and troubleshooting, read `references/component.md`.
 5. Run the project's own build or dev server once and confirm the page opens and the art is visible.
 
 ## Limits
