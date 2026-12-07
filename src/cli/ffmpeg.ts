@@ -26,9 +26,19 @@ export function decodeImage(filename: string): ImageRGBA {
   if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w < 1 || h < 1) {
     throw new Error('ffprobe: no image dimensions in ' + filename);
   }
+  // ffmpeg applies the orientation metadata (a portrait phone photo is stored sideways), which
+  // can swap width and height, so the size comes from the PAM header of the decoded frame.
   const size = w * h * 4;
-  const data = run('ffmpeg', ['-nostdin', '-v', 'error', '-noautorotate', '-i', file, '-map', '0:v:0',
-    '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], size + 65536);
+  const pam = run('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-map', '0:v:0',
+    '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'pam', '-pix_fmt', 'rgba', 'pipe:1'], size + 65536);
+  const end = pam.indexOf('ENDHDR\n');
+  const header = end < 0 ? '' : pam.subarray(0, end).toString('latin1');
+  const field = (name: string) => Number(new RegExp(`^${name} (\\d+)$`, 'm').exec(header)?.[1]);
+  const pw = field('WIDTH'), ph = field('HEIGHT');
+  if (!header.startsWith('P7\n') || field('DEPTH') !== 4 || pw * ph !== w * h) {
+    throw new Error('ffmpeg: unexpected PAM output for ' + filename);
+  }
+  const data = pam.subarray(end + 'ENDHDR\n'.length);
   if (data.length !== size) throw new Error(`ffmpeg: expected ${size} RGBA bytes, got ${data.length}`);
-  return { w, h, data };
+  return { w: pw, h: ph, data };
 }

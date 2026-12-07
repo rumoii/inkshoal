@@ -20,7 +20,7 @@ const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 
   'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'paper-ink.svg', 'lang.png', 'lang.html', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json',
   'rebuilt.json', 'transparent.json', 'transparent.png', 'adaptive.svg', 'layout.json', 'layout.png',
   'resvg.wasm', 'wave.json', 'expr.json', 'glyphs.txt', 'gen-patch.json',
-  'catalog.json', 'catalog.svg', 'catalog.png', 'catalog.txt', 'fill.txt', 'self.svg', 'JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf'];
+  'catalog.json', 'catalog.svg', 'catalog.png', 'catalog.txt', 'fill.txt', 'self.svg', 'plain.jpg', 'rotated.jpg', 'JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf'];
 
 beforeAll(() => {
   // Run the current entry point even on a fresh checkout before pnpm build.
@@ -600,6 +600,23 @@ it('preserves the input when the export path names the recipe itself', () => {
   expect(r.status).toBe(1);
   expect(r.stderr).toMatch(/-o:.*different/);
   expect(readFileSync(input, 'utf8')).toBe(original);
+});
+
+it('decodes a photo upright when its EXIF orientation says it was taken rotated', () => {
+  // 200 × 100 with a black band on the left; Orientation 6 shows it turned 90° clockwise, 100 × 200.
+  const plain = join(dir, 'plain.jpg'), rotated = join(dir, 'rotated.jpg');
+  const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i',
+    'color=c=white:s=200x100,drawbox=x=0:y=0:w=60:h=100:color=black:t=fill', '-frames:v', '1', plain]);
+  expect(made.status).toBe(0);
+  const tiff = Buffer.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]);
+  const exif = Buffer.concat([Buffer.from('Exif\0\0', 'binary'), tiff]);
+  const jpeg = readFileSync(plain);
+  writeFileSync(rotated, Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, exif.length + 2]), exif, jpeg.subarray(2)]));
+  const { w, h, data } = decodeImage(rotated);
+  expect([w, h]).toEqual([100, 200]);
+  const red = (x: number, y: number) => data[(y * w + x) * 4];
+  expect(red(50, 20)).toBeLessThan(40);
+  expect(red(50, 180)).toBeGreaterThan(215);
 });
 
 it('preserves the source image when ingest writes over its own input', () => {

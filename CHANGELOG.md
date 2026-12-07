@@ -16,6 +16,7 @@ First public release. See [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - Styles: `dots`, `squares`, `ascii`, `ascii-outline`, `microdot` (U+2800 braille), `text`.
 - Exports: zero-dependency `<inkshoal-art>` web component (`.js`), single-file page (`.html`, `--lang en|zh`), PNG, SVG (including a two-theme `--theme auto` SVG) and terminal text.
 - Named motion and interaction presets, applied only when asked for. On touch screens the page keeps scrolling over interactive components; a tap still triggers ripples.
+- Photos are decoded upright according to their orientation metadata.
 - `ingest --paper-ink keep|invert` choosing where the paper theme puts ink.
 - Recipe format v1, documented in `docs/recipe-v1.md`; component reference in `docs/component.md`.
 - Release zip for the skill (`pnpm pack:skill`) and an npm package for the CLI.
