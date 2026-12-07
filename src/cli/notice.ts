@@ -1,5 +1,29 @@
 import { version } from '../../package.json';
 
 export const VERSION: string = version;
-// Exported components and pages embed the runtime, so each file carries the MIT notice.
+// Exported components and pages embed the runtime and are often copied on their own, so each
+// file carries the one-line notice followed by the full MIT text (the repository's LICENSE;
+// test/cli.test.ts compares the two).
 export const NOTICE = `inkshoal v${version} | MIT License | (c) 2026 rumoii | https://github.com/rumoii/inkshoal`;
+export const LICENSE_TEXT = `MIT License
+
+Copyright (c) 2026 rumoii
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`;

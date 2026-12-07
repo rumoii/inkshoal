@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { serializeRecipe, type Recipe } from '../core';
-import { NOTICE } from './notice';
+import { LICENSE_TEXT, NOTICE } from './notice';
 
 function escapeTitle(title: string): string {
   return title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -43,5 +43,5 @@ export function renderHTML(recipe: Recipe, override?: string, lang: keyof typeof
   }
   // The notice goes after the doctype so the page stays in standards mode.
   const doctype = /^<!doctype html>\r?\n?/i.exec(html)?.[0] ?? '';
-  return `${doctype.trimEnd() || '<!doctype html>'}\n<!-- ${NOTICE} -->\n${html.slice(doctype.length)}`;
+  return `${doctype.trimEnd() || '<!doctype html>'}\n<!-- ${NOTICE}\n\n${LICENSE_TEXT}-->\n${html.slice(doctype.length)}`;
 }
