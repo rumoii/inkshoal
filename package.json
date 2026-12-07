@@ -30,6 +30,7 @@
     "typecheck": "tsc --noEmit",
     "verify": "pnpm build && pnpm typecheck && pnpm test",
     "pack:skill": "pnpm build && node scripts/pack-skill.mjs",
+    "showcase": "pnpm build && node scripts/showcase.mjs",
     "prepack": "npm run build"
   },
   "devDependencies": {
