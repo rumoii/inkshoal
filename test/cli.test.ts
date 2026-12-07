@@ -27,7 +27,7 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'inkshoal-cli-'));
   script = join(dir, 'cli.mjs');
   buildSync({ entryPoints: [join(root, 'src/cli/index.ts')], bundle: true, outfile: script,
-    platform: 'node', format: 'esm', target: 'node20' });
+    platform: 'node', format: 'esm', target: 'node22' });
   copyFileSync(createRequire(import.meta.url).resolve('@resvg/resvg-wasm/index_bg.wasm'), join(dir, 'resvg.wasm'));
   for (const name of ['JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf']) {
     copyFileSync(join(root, 'assets/fonts', name), join(dir, name));

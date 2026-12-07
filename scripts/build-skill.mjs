@@ -35,7 +35,7 @@ await mkdir(dist, { recursive: true });
 const stage = await mkdtemp(join(dist, '.skill-build-'));
 try {
   await build({ entryPoints: ['src/cli/index.ts'], outfile: join(stage, 'inkshoal.mjs'), bundle: true,
-    platform: 'node', format: 'esm', target: 'node20', logLevel: 'warning' });
+    platform: 'node', format: 'esm', target: 'node22', logLevel: 'warning' });
   await copyFile(wasm, join(stage, 'resvg.wasm'));
   for (const file of fonts) await copyFile(join('assets/fonts', file), join(stage, file));
   await writeFile(join(stage, 'THIRD_PARTY_NOTICES.txt'), Buffer.concat([Buffer.from(header), license]));

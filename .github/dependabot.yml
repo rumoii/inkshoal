@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # Only the pinned GitHub Actions; npm dependencies are upgraded by hand.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2

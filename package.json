@@ -18,14 +18,15 @@
     "assets/fonts/*.ttf",
     "assets/fonts/OFL.txt"
   ],
+  "packageManager": "pnpm@12.6.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "bin": {
     "inkshoal": "dist/cli.js"
   },
   "scripts": {
-    "build": "esbuild src/cli/index.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outfile=dist/cli.js --log-level=warning && esbuild src/core/index.ts --bundle --platform=browser --target=es2022 --format=esm --outfile=dist/core.js --log-level=warning && node scripts/build-web.mjs && node scripts/build-skill.mjs",
+    "build": "esbuild src/cli/index.ts --bundle --platform=node --target=node22 --format=esm --packages=external --outfile=dist/cli.js --log-level=warning && esbuild src/core/index.ts --bundle --platform=browser --target=es2022 --format=esm --outfile=dist/core.js --log-level=warning && node scripts/build-web.mjs && node scripts/build-skill.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "verify": "pnpm build && pnpm typecheck && pnpm test",
