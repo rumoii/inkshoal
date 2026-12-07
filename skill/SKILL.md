@@ -44,7 +44,7 @@ node <本 skill 目录>/bin/inkshoal.mjs <命令>
 | 加载动画、按钮里的 loading | `gen loader` | `microdot` |
 | 其他纹理、背景、几何动画、3D 小物体 | `gen expr --lum "<表达式>"`（先读 `references/expressions.md`） | `ascii` |
 
-`gen` 的参数用 `--param name=value` 调，尺寸用 `--cols`、`--rows` 或 `--size 宽x高`。
+`gen` 的参数用 `--param name=value` 调，`inkshoal gen <类型> --help` 列出该类型的参数名和缺省值；尺寸用 `--cols`、`--rows` 或 `--size 宽x高`。每个命令都有 `--help`。
 
 ## 说法 → 参数
 

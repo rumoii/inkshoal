@@ -11,6 +11,8 @@ import { applyRecipeOptions, defaultStyles, defaultTones, fits, interactionPrese
   type RecipeOptions } from '../core/presets';
 import { DEFAULT_HL_AMT, DEFAULT_PALETTE, DEFAULT_SKIN, DEFAULT_TEXTURE, DEFAULT_TONE, genTypes, integer } from '../core/recipe';
 import { decodeImage } from './ffmpeg';
+import { helpText } from './help';
+import { VERSION } from './notice';
 import { componentName, renderComponent } from './component';
 import { renderHTML } from './html';
 import { svgToPNG, svgToRGBA, titleToRGBA } from './raster';
@@ -221,6 +223,12 @@ async function render(args: string[]) {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
+  if (command === '--version' || command === '-v') return console.log(VERSION);
+  if (command === undefined || command === '--help' || command === '-h' || command === 'help') return console.log(helpText(args[0]));
+  if (args.includes('--help') || args.includes('-h')) {
+    if (!['ingest', 'gen', 'text', 'render', 'options'].includes(command)) throw new Error(`Unknown command '${command}'. Run inkshoal --help.`);
+    return console.log(helpText(command, args[0]));
+  }
   if (command === 'ingest') return ingest(args);
   if (command === 'gen') return generate(args);
   if (command === 'text') return title(args);
@@ -238,7 +246,7 @@ async function main() {
     }
     return;
   }
-  throw new Error('Usage: inkshoal ingest <image> -o <recipe.json> | gen <type> -o <recipe.json> | text "<title>" -o <recipe.json> | render <recipe.json> -o <out.svg|out.png|out.html|out.js|out.txt> | options [--json]');
+  throw new Error(`Unknown command '${command}'. Run inkshoal --help.`);
 }
 
 main().catch((err: unknown) => {

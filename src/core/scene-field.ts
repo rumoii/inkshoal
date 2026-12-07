@@ -48,6 +48,11 @@ const presets: Record<Exclude<GenType, 'expr'>, Channels & { lum: string }> = {
   },
 };
 
+/** Default `--param` values of a built-in source; `expr` has none. */
+export function genDefaults(type: GenType): Record<string, number> {
+  return type === 'expr' ? {} : { ...presets[type].params };
+}
+
 function expressions(gen: GenSource) {
   const channels = gen.type === 'expr' ? gen : presets[gen.type];
   const params = { ...channels.params, ...gen.params };

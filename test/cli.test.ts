@@ -633,3 +633,33 @@ it('lists the same four groups, words and Chinese descriptions in options and op
     }
   }
 });
+
+it('prints help and the version with exit code 0 and lists each built-in parameter', () => {
+  const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+  for (const args of [[], ['--help'], ['-h'], ['help']]) {
+    const r = cli(...args);
+    expect(r.status, args.join(' ')).toBe(0);
+    expect(r.stdout).toContain('Commands:');
+    expect(r.stdout).toMatch(/render <recipe.json> -o/);
+  }
+  for (const flag of ['--version', '-v']) {
+    const r = cli(flag);
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim()).toBe(version);
+  }
+  for (const command of ['ingest', 'gen', 'text', 'render', 'options']) {
+    const r = cli(command, '--help');
+    expect(r.status, command).toBe(0);
+    expect(r.stdout, command).toContain('inkshoal ' + command);
+  }
+  const wave = cli('gen', 'wave', '--help');
+  expect(wave.status).toBe(0);
+  expect(wave.stdout).toContain('--param freq=3');
+  expect(wave.stdout).toContain('--param amp=0.85');
+  expect(wave.stdout).toContain('--param layers=3');
+  expect(cli('gen', '--help').stdout).toContain('torus');
+  expect(cli('render', '-h').stdout).toContain('.js');
+  const unknown = cli('paint');
+  expect(unknown.status).toBe(1);
+  expect(unknown.stderr).toContain('inkshoal --help');
+});
