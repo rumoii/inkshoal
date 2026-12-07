@@ -475,7 +475,8 @@ it('bundles the fixture page, escapes titles, and round trips inert recipe data 
   } finally {
     unlinkSync(template);
   }
-});
+  // An esbuild bundle plus six CLI runs: about 1s alone, past 5s when the full suite runs in parallel.
+}, 30_000);
 
 it('writes a component file that registers the recipe with the bundled runtime', () => {
   const runtime = join(dir, 'inkshoal-art.runtime.js'), input = join(dir, 'wave.json');
