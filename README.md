@@ -61,7 +61,7 @@ inkshoal render wave.json -o wave.js        # or embed it in your own page:
 | --- | --- | --- |
 | Generated wave, 100 columns | `.js` component | 54 KB (24 KB) |
 | SVG icon, 40 columns | `.js` component | 73 KB (25 KB) |
-| Photo portrait, 140 columns | `.js` component or `.html` page | 368 KB (113 KB) |
+| Photo portrait, 140 columns | `.js` component / `.html` page | 368 KB (113 KB) / 372 KB (114 KB) |
 
 The component runtime is about 52 KB of that; the rest is the recipe. Photos carry their sampled image, so fewer columns make smaller files.
 
