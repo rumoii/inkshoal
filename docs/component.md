@@ -43,6 +43,7 @@ Glyph styles draw with the system monospace font (`ui-monospace`, then JetBrains
 
 - **Off screen or in a background tab**: no frames are drawn.
 - **`prefers-reduced-motion: reduce`**: the art shows its still frame and pointer interaction is off.
+- **Touch screens**: the page still scrolls and zooms when a finger lands on the art. A tap triggers ripples and pointer effects; a drag that turns into a page scroll ends them.
 - **Resize**: columns are recomputed at most every 100 ms.
 - **Accessibility**: the canvas has `role="img"` and the label above. For purely decorative art, hide it from assistive technology: `<inkshoal-art name="wave" aria-hidden="true">`.
 

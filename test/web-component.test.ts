@@ -391,6 +391,19 @@ describe('component column density', () => {
   });
 });
 
+describe('component touch gestures', () => {
+  it('lets the page pan and zoom over interactive art, and leaves touch alone when interaction is off', () => {
+    const { host, canvas } = mountGrid('gen', 320);
+    expect(canvas.listeners.get('pointerdown')?.size).toBe(1);
+    expect(canvas.style.touchAction).toBe('manipulation');
+    host.setAttribute('interactive', 'false');
+    expect(canvas.style.touchAction).toBe('auto');
+    host.removeAttribute('interactive');
+    expect(canvas.style.touchAction).toBe('manipulation');
+    host.disconnectedCallback();
+  });
+});
+
 describe('component labels and missing recipes', () => {
   it('reads the label attribute first and falls back to the recipe or element name', () => {
     const { host, canvas } = mountGrid('gen', 320);

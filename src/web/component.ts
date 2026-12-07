@@ -145,8 +145,10 @@ function createController(host: HTMLElement): Controller {
     noInteraction ||
     host.getAttribute('interactive')?.toLowerCase() === 'false';
 
+  // The page keeps scrolling and zooming over the art: a tap still reaches the
+  // interactor, and a drag ends in pointercancel once the browser starts to pan.
   function syncTouchAction(): void {
-    if (canvas) canvas.style.touchAction = isInteractiveDisabled() ? 'auto' : 'none';
+    if (canvas) canvas.style.touchAction = isInteractiveDisabled() ? 'auto' : 'manipulation';
   }
 
   function setError(message: string): void {
