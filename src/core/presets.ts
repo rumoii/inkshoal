@@ -103,6 +103,8 @@ export function optionGroups(): Record<string, Record<string, OptionInfo>> {
       '--rows': { description: 'gen: number of rows, a positive integer; half the columns, rounded, by default.' },
       '--t': { description: 'Time of the exported frame, in seconds.' },
       '--title': { description: 'Title of the HTML page.' },
+      '--lang': { description: 'render: language of the buttons and labels on an .html page; en by default.',
+        values: { en: 'English.', zh: 'Chinese.' } },
       '--name': { description: 'Name of the .js component for <inkshoal-art name>; the file name by default. Lowercase letters, digits and hyphens, starting with a letter.' },
       '--text': { description: 'Characters for TXT.', values: { braille: 'Braille dots.', ascii: 'ASCII brightness characters.' } },
     },

@@ -38,7 +38,22 @@ function showFatalError(message: string): void {
   box.hidden = false;
 }
 
+const strings = {
+  en: {
+    art: 'inkshoal art', named: (name: string) => `inkshoal art: ${name}`, controls: 'Playback controls',
+    wordmark: 'inkshoal', toPaper: 'Switch to the paper theme (T)', toDark: 'Switch to the dark theme (T)',
+    play: 'Play (Space)', pause: 'Pause (Space)', replay: 'Replay the entrance (R)',
+  },
+  zh: {
+    art: 'inkshoal 点阵图', named: (name: string) => `inkshoal 点阵图：${name}`, controls: '画面控制',
+    wordmark: 'inkshoal 墨群', toPaper: '切换到纸色主题 (T)', toDark: '切换到深色主题 (T)',
+    play: '播放 (空格)', pause: '暂停 (空格)', replay: '重播进场 (R)',
+  },
+};
+
 function main(): void {
+  // `render --lang` writes <html lang>; the page speaks the language the user asked in.
+  const text = document.documentElement.lang.toLowerCase().startsWith('zh') ? strings.zh : strings.en;
   let recipe: Recipe;
   try {
     recipe = readRecipe();
@@ -67,6 +82,11 @@ function main(): void {
     btnTheme = document.getElementById('btn-theme') as HTMLButtonElement | null;
     btnPlay = document.getElementById('btn-play') as HTMLButtonElement | null;
     btnReplay = document.getElementById('btn-replay') as HTMLButtonElement | null;
+    hud?.setAttribute('aria-label', text.controls);
+    const wordmark = hud?.querySelector('.wordmark');
+    if (wordmark) wordmark.textContent = text.wordmark;
+    btnReplay?.setAttribute('aria-label', text.replay);
+    if (btnReplay) btnReplay.title = text.replay;
     if (motionStatic) {
       btnPlay?.remove();
       btnReplay?.remove();
@@ -77,7 +97,7 @@ function main(): void {
 
   canvas.setAttribute(
     'aria-label',
-    recipe.source.name ? `inkshoal 点阵生物：${recipe.source.name}` : 'inkshoal 点阵生物',
+    recipe.source.name ? text.named(recipe.source.name) : text.art,
   );
 
   const mqLight = window.matchMedia('(prefers-color-scheme: light)');
@@ -144,7 +164,7 @@ function main(): void {
 
   function syncThemeButton(): void {
     if (!btnTheme) return;
-    const nextLabel = currentTheme === 'dark' ? '切换到纸色主题 (T)' : '切换到深色主题 (T)';
+    const nextLabel = currentTheme === 'dark' ? text.toPaper : text.toDark;
     btnTheme.setAttribute('aria-label', nextLabel);
     btnTheme.title = nextLabel;
     btnTheme.dataset.mode = currentTheme;
@@ -152,7 +172,7 @@ function main(): void {
 
   function syncPlayButton(): void {
     if (!btnPlay) return;
-    const label = paused ? '播放 (空格)' : '暂停 (空格)';
+    const label = paused ? text.play : text.pause;
     btnPlay.setAttribute('aria-label', label);
     btnPlay.title = label;
     btnPlay.setAttribute('aria-pressed', String(paused));

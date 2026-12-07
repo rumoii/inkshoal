@@ -53,7 +53,7 @@ ${appearance}`,
 
 The output extension picks the format:
   .js     zero-dependency <inkshoal-art> web component (--name sets its name)
-  .html   single-file page (--title sets the page title)
+  .html   single-file page (--title sets the page title, --lang en|zh its buttons)
   .png    image (--size WxH, --fit contain|cover, --transparent, --cell-px N)
   .svg    vector image (same options as .png)
   .txt    terminal text (--text braille|ascii for dot styles)

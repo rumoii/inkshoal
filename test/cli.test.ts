@@ -17,7 +17,7 @@ const notice = `inkshoal v${JSON.parse(readFileSync(join(root, 'package.json'), 
 let script: string, dir: string;
 const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 'missing.json',
   'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt',
-  'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'paper-ink.svg', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json',
+  'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'paper-ink.svg', 'lang.png', 'lang.html', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json',
   'rebuilt.json', 'transparent.json', 'transparent.png', 'adaptive.svg', 'layout.json', 'layout.png',
   'resvg.wasm', 'wave.json', 'expr.json', 'glyphs.txt', 'gen-patch.json',
   'catalog.json', 'catalog.svg', 'catalog.png', 'catalog.txt', 'fill.txt', 'self.svg', 'JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf'];
@@ -292,6 +292,18 @@ it('ingests transparent SVG and renders SVG and PNG entirely through the CLI wit
   expect(readFileSync(svg, 'utf8')).not.toContain('<path');
 });
 
+it('accepts --lang only for .html, with the words en and zh', () => {
+  const png = join(dir, 'lang.png'), page = join(dir, 'lang.html');
+  const wrongFormat = cli('render', 'fixtures/nun.recipe.json', '-o', png, '--lang', 'zh');
+  expect(wrongFormat.status).toBe(1);
+  expect(wrongFormat.stderr).toContain('--lang');
+  expect(existsSync(png)).toBe(false);
+  const wrongWord = cli('render', 'fixtures/nun.recipe.json', '-o', page, '--lang', 'fr');
+  expect(wrongWord.status).toBe(1);
+  expect(wrongWord.stderr).toMatch(/--lang: expected one of en, zh/);
+  expect(existsSync(page)).toBe(false);
+});
+
 it('rejects an unknown --paper-ink word before writing', () => {
   const input = join(dir, 'paper-ink.svg'), out = join(dir, 'paper-ink.json');
   writeFileSync(input, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><circle cx="2" cy="2" r="1"/></svg>');
@@ -403,6 +415,7 @@ it('bundles the fixture page, escapes titles, and round trips inert recipe data 
     const built = readFileSync(template, 'utf8');
     expect(built).toContain('<!--INKSHOAL:TITLE-->');
     expect(built).toContain('<!--INKSHOAL:RECIPE-->');
+    expect(built).toContain('<!--INKSHOAL:LANG-->');
     expect(built).not.toContain('<!--INKSHOAL:SCRIPT-->');
     const code = built.match(/<script>([\s\S]*?)<\/script>/)?.[1];
     expect(code).toBeTruthy();
@@ -418,16 +431,18 @@ it('bundles the fixture page, escapes titles, and round trips inert recipe data 
     const result = cli('render', input, '-o', out, '--title', title);
     expect(result.status).toBe(0);
     const html = readFileSync(out, 'utf8');
-    expect(html).not.toMatch(/<!--INKSHOAL:(?:TITLE|RECIPE|SCRIPT)-->/);
+    expect(html).not.toMatch(/<!--INKSHOAL:(?:TITLE|RECIPE|SCRIPT|LANG)-->/);
+    expect(html).toContain('<html lang="en">');
     expect(html.match(/<script>([\s\S]*?)<\/script>/)?.[1]).toBe(code);
     expect(html).toContain('<title>&lt;title&gt; &quot; &#39; &amp; $&amp;</title>');
     expect(html.startsWith('<!doctype html>\n<!-- ' + notice + ' -->\n')).toBe(true);
     const data = html.match(/<script id="inkshoal-recipe" type="application\/json">([\s\S]*?)<\/script>/)?.[1];
     expect(data).toContain('\\u003c/script>');
     expect(JSON.parse(data!)).toEqual(recipe);
-    const alternate = cli('render', input, '-o', out, '--cols', '6', '--theme', 'paper');
+    const alternate = cli('render', input, '-o', out, '--cols', '6', '--theme', 'paper', '--lang', 'zh');
     expect(alternate.status).toBe(0);
     const alt = readFileSync(out, 'utf8');
+    expect(alt).toContain('<html lang="zh-CN">');
     expect(alt).toContain('<title>R&amp;D</title>');
     expect(JSON.parse(alt.match(/type="application\/json">([\s\S]*?)<\/script>/)![1]))
       .toMatchObject({ grid: { cols: 6, rows: 4 }, theme: 'paper' });
@@ -630,7 +645,7 @@ it('lists the same four groups, words and English descriptions in options and op
     '--style': ['dots', 'squares', 'ascii', 'ascii-outline', 'microdot', 'text'],
     '--interact': ['none', 'vortex', 'repel', 'scatter', 'lens'], '--interact-strength': ['gentle', 'normal', 'strong'],
     '--dot-size': ['small', 'normal', 'large'], '--theme': ['dark', 'paper', 'auto'], '--fit': ['contain', 'cover'],
-    '--texture': ['on', 'off'], '--controls': ['on', 'off'], '--paper-ink': ['keep', 'invert'], '--ripple': [], '--no-ripple': [],
+    '--texture': ['on', 'off'], '--controls': ['on', 'off'], '--paper-ink': ['keep', 'invert'], '--lang': ['en', 'zh'], '--ripple': [], '--no-ripple': [],
     '--ink': [], '--bg': [], '--hl': [], '--transparent': [], '--size': [], '--patch': [], '--name': [],
   };
   const entries = Object.assign({}, ...Object.values(groups));

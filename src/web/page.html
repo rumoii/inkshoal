@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="<!--INKSHOAL:LANG-->">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -172,11 +172,11 @@ html.ready, html.ready body {
 </style>
 </head>
 <body>
-<canvas id="stage" role="img" aria-label="inkshoal 点阵生物"></canvas>
-<div id="hud" role="region" aria-label="画面控制">
-  <span class="wordmark" aria-hidden="true">inkshoal 墨群</span>
+<canvas id="stage" role="img" aria-label="inkshoal art"></canvas>
+<div id="hud" role="region" aria-label="Playback controls">
+  <span class="wordmark" aria-hidden="true">inkshoal</span>
   <div class="controls">
-    <button type="button" id="btn-theme" data-mode="dark" aria-label="切换到纸色主题 (T)" title="切换到纸色主题 (T)">
+    <button type="button" id="btn-theme" data-mode="dark" aria-label="Switch to the paper theme (T)" title="Switch to the paper theme (T)">
       <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="4"/>
         <path d="M12 2.5v2.5M12 19v2.5M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2.5 12H5M19 12h2.5M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/>
@@ -185,7 +185,7 @@ html.ready, html.ready body {
         <path d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z"/>
       </svg>
     </button>
-    <button type="button" id="btn-play" data-state="playing" aria-label="暂停 (空格)" title="暂停 (空格)" aria-pressed="false">
+    <button type="button" id="btn-play" data-state="playing" aria-label="Pause (Space)" title="Pause (Space)" aria-pressed="false">
       <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M9 5.5v13M15 5.5v13"/>
       </svg>
@@ -193,7 +193,7 @@ html.ready, html.ready body {
         <polygon points="8,5.5 19,12 8,18.5" fill="currentColor" stroke="none"/>
       </svg>
     </button>
-    <button type="button" id="btn-replay" aria-label="重播进场 (R)" title="重播进场 (R)">
+    <button type="button" id="btn-replay" aria-label="Replay the entrance (R)" title="Replay the entrance (R)">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 8.8"/>
         <path d="M4.5 4.5v4.3h4.3"/>

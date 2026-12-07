@@ -25,7 +25,7 @@ export async function buildWeb(entry, page, output) {
     return false;
   }
   const html = await readFile(page, 'utf8');
-  for (const name of ['TITLE', 'RECIPE', 'SCRIPT']) {
+  for (const name of ['TITLE', 'RECIPE', 'SCRIPT', 'LANG']) {
     const marker = `<!--INKSHOAL:${name}-->`, first = html.indexOf(marker);
     if (first === -1 || first !== html.lastIndexOf(marker)) {
       throw new Error(`${page}: expected exactly one ${marker}`);

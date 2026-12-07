@@ -14,7 +14,7 @@ import { decodeImage } from './ffmpeg';
 import { helpText } from './help';
 import { VERSION } from './notice';
 import { componentName, renderComponent } from './component';
-import { renderHTML } from './html';
+import { pageLanguages, renderHTML } from './html';
 import { svgToPNG, svgToRGBA, titleToRGBA } from './raster';
 
 const output = { type: 'string', short: 'o' } as const;
@@ -171,13 +171,15 @@ function generate(args: string[]) {
 
 async function render(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-    ...recipeOptions, output, t: string, 'cell-px': string, cols: string, text: string, title: string,
+    ...recipeOptions, output, t: string, 'cell-px': string, cols: string, text: string, title: string, lang: string,
     transparent: flag, size: string, fit: string, name: string,
   } });
   const { input, out } = paths(positionals, values.output);
   const ext = extname(out).toLowerCase();
   if (!['.svg', '.png', '.html', '.js', '.txt'].includes(ext)) throw new Error('-o: expected an .svg, .png, .html, .js or .txt filename');
   if (values.name !== undefined && ext !== '.js') throw new Error('--name: only applies to a .js component output');
+  if (values.lang !== undefined && ext !== '.html') throw new Error('--lang: only applies to an .html output');
+  const lang = selectWord(pageLanguages, values.lang ?? 'en', '--lang');
   const name = ext === '.js' ? componentName(values.name ?? basename(out, extname(out))) : '';
   requireDistinctOutput(input, out, 'recipe');
   const { recipe: original, saveControls } = configure(readObject(input, 'input recipe'), values);
@@ -194,7 +196,7 @@ async function render(args: string[]) {
     return;
   }
   if (ext === '.html') {
-    writeOutput(out, renderHTML(forFile(recipe, saveControls), values.title));
+    writeOutput(out, renderHTML(forFile(recipe, saveControls), values.title, lang));
     console.log(out);
     return;
   }

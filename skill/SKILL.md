@@ -22,7 +22,7 @@ Needs Node 22 or later. Ingesting bitmaps such as photos also needs ffmpeg and f
 1. **Decide what to deliver.**
    - The user named a format (PNG, SVG, web page, terminal, for a README): deliver that. For a README, deliver an SVG with `--theme auto`.
    - No format named, and the current directory is a frontend project (a `package.json` using React, Vue, Svelte, Next, Vite and the like, or an HTML site): deliver a **web component**; see "Delivering a component".
-   - No format named and no frontend project: deliver a **single-file page** `x.html` and tell the user to open it by double-clicking.
+   - No format named and no frontend project: deliver a **single-file page** `x.html` and tell the user to open it by double-clicking. Its buttons and labels follow `--lang`: pass `--lang zh` when the user writes in Chinese; the default is English.
 2. **Pick the source and style** from the table below. Things not in the table still work: objects and characters go through "draw an SVG"; textures, backgrounds, geometric animation and small 3D objects go through `gen expr`.
 3. **Pick the theme from where the art will live.** On a light page use `--theme paper`; on a dark page use `--theme dark` (the default); use `--theme auto` only when the page itself follows the system setting or the user asks for it. Read the host project's background color rather than guessing.
 4. **Create the recipe**, carrying the user's look, motion and interaction words as options (see "Words → options"). New recipes are still, non-interactive and dark unless told otherwise.

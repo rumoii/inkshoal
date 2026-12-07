@@ -74,7 +74,8 @@ it('ingests PNG and SVG and renders every format from a detached skill/bin', ({ 
     const html = readFileSync(join(dir, 'frame.html'), 'utf8');
     expect(html).toContain('<title>disc.svg</title>');
     expect(html).toContain('id="inkshoal-recipe" type="application/json"');
-    expect(html).not.toMatch(/<!--INKSHOAL:(TITLE|RECIPE|SCRIPT)-->/);
+    expect(html).not.toMatch(/<!--INKSHOAL:(TITLE|RECIPE|SCRIPT|LANG)-->/);
+    expect(html).toContain('<html lang="en">');
     node(entry, 'render', 'disc.json', '-o', 'disc-card.js');
     const component = readFileSync(join(dir, 'disc-card.js'), 'utf8');
     expect(component).toContain('<inkshoal-art name="disc-card">');
