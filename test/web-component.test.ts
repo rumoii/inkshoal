@@ -13,6 +13,7 @@ function createBrowserSandbox() {
   const defined = new Map<string, unknown>();
   let defineCount = 0;
   const errors: string[] = [];
+  const warnings: string[] = [];
   const rafs = new Map<number, (t: number) => void>();
   let nextRaf = 1;
   let canceledRafs = 0;
@@ -160,7 +161,7 @@ function createBrowserSandbox() {
     performance: { now: () => 100 },
     console: {
       error: (...args: unknown[]) => errors.push(args.map(String).join(' ')),
-      warn: () => {},
+      warn: (...args: unknown[]) => warnings.push(args.map(String).join(' ')),
       log: () => {},
     },
     atob: (s: string) => Buffer.from(s, 'base64').toString('binary'),
@@ -172,6 +173,7 @@ function createBrowserSandbox() {
   return {
     sandbox,
     errors,
+    warnings,
     rafs,
     docListeners,
     mqListeners,
@@ -374,5 +376,31 @@ describe('component column density', () => {
     expect(canvas.dotColumns.size).toBe(16);
     expect(env.errors).toEqual([]);
     host.disconnectedCallback();
+  });
+});
+
+describe('component labels and missing recipes', () => {
+  it('reads the label attribute first and falls back to the recipe or element name', () => {
+    const { host, canvas } = mountGrid('gen', 320);
+    expect(canvas.getAttribute('aria-label')).toBe('grid');
+    host.setAttribute('label', 'Rotating globe');
+    expect(canvas.getAttribute('aria-label')).toBe('Rotating globe');
+    host.removeAttribute('label');
+    expect(canvas.getAttribute('aria-label')).toBe('grid');
+    host.disconnectedCallback();
+  });
+
+  it('warns once after page load when a name is never registered', async () => {
+    const { env, Art } = mountGrid('gen', 320);
+    (env.sandbox.document as { readyState: string }).readyState = 'complete';
+    for (let i = 0; i < 2; i++) {
+      const missing = new Art();
+      missing.setAttribute('name', 'typo');
+      missing.connectedCallback();
+    }
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(env.warnings).toHaveLength(1);
+    expect(env.warnings[0]).toContain('"typo"');
+    expect(env.errors).toEqual([]);
   });
 });

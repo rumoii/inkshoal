@@ -47,6 +47,22 @@ function subscribe(name: string, ctrl: Controller): void {
   set.add(ctrl);
 }
 
+const warnedNames = new Set<string>();
+
+// Registration may legitimately come later than the element, so only complain once the page
+// has finished loading: by then a missing name is a missing script or a misspelled name.
+function warnIfNeverRegistered(name: string): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const check = () => {
+    if (registry.has(name) || warnedNames.has(name)) return;
+    warnedNames.add(name);
+    console.warn(`[inkshoal-art] no recipe named "${name}" is registered. `
+      + `Load the component file exported for it (${name}.js, or the file rendered with --name ${name}) and check the spelling of name="${name}".`);
+  };
+  if (document.readyState === 'complete') setTimeout(check, 0);
+  else window.addEventListener('load', () => setTimeout(check, 0), { once: true });
+}
+
 function unsubscribe(name: string, ctrl: Controller): void {
   const set = subscribers.get(name);
   if (!set) return;
@@ -300,6 +316,11 @@ function createController(host: HTMLElement): Controller {
     }
   }
 
+  function syncLabel(): void {
+    if (!canvas || !recipe) return;
+    canvas.setAttribute('aria-label', host.getAttribute('label') || recipe.source.name || subscribedName || 'inkshoal');
+  }
+
   function mountRecipe(nextRecipe: Recipe): void {
     teardownRecipe();
     setError('');
@@ -313,7 +334,7 @@ function createController(host: HTMLElement): Controller {
       aspectStyle.textContent = `:host{aspect-ratio:${nextRecipe.grid.cols}/${nextRecipe.grid.rows}}`;
     }
     if (canvas) {
-      canvas.setAttribute('aria-label', nextRecipe.source.name || subscribedName || 'inkshoal');
+      syncLabel();
     }
     syncTouchAction();
     if (isGlyphSkin(nextRecipe.skin.kind)) {
@@ -354,7 +375,10 @@ function createController(host: HTMLElement): Controller {
     subscribe(next, ctrl);
     const entry = registry.get(next);
     if (entry) onRecipe(entry);
-    else setError('');
+    else {
+      setError('');
+      warnIfNeverRegistered(next);
+    }
   }
 
   function watchDpr(): void {
@@ -460,6 +484,8 @@ function createController(host: HTMLElement): Controller {
         bindName(newVal);
       } else if (name === 'cols') {
         syncSize(false);
+      } else if (name === 'label') {
+        syncLabel();
       } else if (name === 'theme') {
         if (recipe) rebuildScene(resolveTheme(recipe));
       } else if (name === 'paused') {
@@ -490,7 +516,7 @@ const BaseElement: typeof HTMLElement =
     : (class {} as unknown as typeof HTMLElement);
 
 export class InkshoalArt extends BaseElement {
-  static observedAttributes = ['name', 'cols', 'theme', 'paused', 'interactive'];
+  static observedAttributes = ['name', 'cols', 'theme', 'paused', 'interactive', 'label'];
 
   static register(name: string, recipeJson: unknown): boolean {
     if (typeof name !== 'string' || !name.trim()) {
