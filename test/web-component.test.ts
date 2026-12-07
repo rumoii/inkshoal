@@ -21,6 +21,7 @@ function createBrowserSandbox() {
   let ioDisconnected = 0;
   const docListeners = new Map<string, Set<Function>>();
   const mqListeners = new Map<string, Set<Function>>();
+  const winListeners = new Map<string, Set<Function>>();
 
   class MockElement {
     tagName: string;
@@ -146,8 +147,13 @@ function createBrowserSandbox() {
         mqListeners.get(query)?.delete(fn);
       },
     }),
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener: (ev: string, fn: Function) => {
+      if (!winListeners.has(ev)) winListeners.set(ev, new Set());
+      winListeners.get(ev)!.add(fn);
+    },
+    removeEventListener: (ev: string, fn: Function) => {
+      winListeners.get(ev)?.delete(fn);
+    },
     setTimeout,
     clearTimeout,
     requestAnimationFrame: (cb: (t: number) => void) => {
@@ -177,6 +183,7 @@ function createBrowserSandbox() {
     rafs,
     docListeners,
     mqListeners,
+    winListeners,
     MockElement,
     resize(host: MockElement, width: number) {
       host.rect.width = width;
@@ -400,6 +407,52 @@ describe('component touch gestures', () => {
     expect(canvas.style.touchAction).toBe('auto');
     host.removeAttribute('interactive');
     expect(canvas.style.touchAction).toBe('manipulation');
+    host.disconnectedCallback();
+  });
+
+  it('ripples on a touch only once the finger lifts as a tap, and at once for a mouse click', () => {
+    const env = createBrowserSandbox();
+    runInNewContext(readFileSync(runtimePath, 'utf8'), env.sandbox);
+    const Art = env.sandbox.InkshoalArt as {
+      new(): InstanceType<typeof env.MockElement> & { connectedCallback(): void; disconnectedCallback(): void };
+      register(name: string, recipe: unknown): boolean;
+    };
+    expect(Art.register('pond', { ...pattern(), motion: motionPresets.still.value,
+      interaction: { mode: 'none', ripple: true } })).toBe(true);
+    const host = new Art();
+    host.setAttribute('name', 'pond');
+    host.connectedCallback();
+    env.triggerIntersect(host, true);
+    const canvas = host.shadowRoot!.children.find(el => el.tagName === 'canvas')!;
+    const fire = (target: Map<string, Set<Function>>, type: string, e: Record<string, unknown>) => {
+      for (const fn of [...(target.get(type) ?? [])]) fn({ type, clientX: 100, clientY: 60, button: 0, target: canvas, ...e });
+    };
+    const settle = () => {
+      for (let i = 0; i < 400 && env.rafs.size > 0; i++) {
+        const [id, cb] = [...env.rafs][0];
+        env.rafs.delete(id);
+        cb(100);
+      }
+    };
+    settle();
+    expect(env.rafs.size).toBe(0);
+
+    // A drag that the browser turns into a page scroll: no ripple.
+    fire(canvas.listeners, 'pointerdown', { pointerType: 'touch', pointerId: 1 });
+    fire(env.winListeners, 'pointercancel', { pointerType: 'touch', pointerId: 1 });
+    expect(env.rafs.size).toBe(0);
+
+    // A tap: the ripple starts when the finger lifts.
+    fire(canvas.listeners, 'pointerdown', { pointerType: 'touch', pointerId: 2 });
+    expect(env.rafs.size).toBe(0);
+    fire(env.winListeners, 'pointerup', { pointerType: 'touch', pointerId: 2 });
+    expect(env.rafs.size).toBe(1);
+    settle();
+
+    // A mouse click ripples on press, as before.
+    fire(canvas.listeners, 'pointerdown', { pointerType: 'mouse', pointerId: 3 });
+    expect(env.rafs.size).toBe(1);
+    expect(env.errors).toEqual([]);
     host.disconnectedCallback();
   });
 });

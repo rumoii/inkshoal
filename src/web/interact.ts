@@ -97,6 +97,11 @@ export function createInteractor(opts: InteractorOptions): Interactor {
   let destroyed = false;
 
   const ripples: Ripple[] = [];
+  // The component lets the page scroll over the art, so a finger that lands on it may be
+  // starting a scroll. Its ripple waits for a pointerup; a pointercancel (the browser took
+  // the gesture) drops it. The full-screen page does not scroll and ripples on press.
+  const deferTouchRipple = scope === 'element';
+  let pendingTap: { id: number; x: number; y: number } | null = null;
   let hasSpringOffset = false;
   let springsMoving = false;
   let lensDirty = false;
@@ -183,7 +188,9 @@ export function createInteractor(opts: InteractorOptions): Interactor {
     recordPointer(e, gx, gy, now);
 
     let shouldWake = false;
-    if (ripple) {
+    if (ripple && e.pointerType === 'touch' && deferTouchRipple) {
+      pendingTap = { id: e.pointerId, x: gx, y: gy };
+    } else if (ripple) {
       ripples.push({ x: gx, y: gy, t0: now / 1000 });
       shouldWake = true;
     }
@@ -200,6 +207,13 @@ export function createInteractor(opts: InteractorOptions): Interactor {
   function handlePointerUpOrCancel(e: PointerEvent): void {
     if (destroyed || e.pointerType === 'mouse') return;
     if (activeTouchId !== null && e.pointerId !== activeTouchId) return;
+    if (pendingTap && pendingTap.id === e.pointerId) {
+      if (e.type === 'pointerup' && !isDisabled()) {
+        ripples.push({ x: pendingTap.x, y: pendingTap.y, t0: performance.now() / 1000 });
+        onWake();
+      }
+      pendingTap = null;
+    }
     leavePointer();
   }
 
