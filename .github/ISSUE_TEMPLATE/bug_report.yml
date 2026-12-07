@@ -1,0 +1,57 @@
+name: Bug report
+description: Something renders wrong, fails, or behaves differently from the docs.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search existing issues first. Report security problems privately (see SECURITY.md), not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the problem. Screenshots help for rendering issues.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands, or the sentence you gave your agent. Attach the recipe JSON if you have one.
+      placeholder: |
+        inkshoal gen wave -o wave.json
+        inkshoal render wave.json -o wave.html
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: inkshoal version
+      description: Output of `inkshoal --version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Node version, and the agent and browser if they matter.
+      placeholder: Windows 11, Node 24.1, Claude Code 2.x, Chrome 140
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error output
+      description: Paste the full error. Remove local paths and private content first.
+      render: shell
+  - type: textarea
+    id: ai
+    attributes:
+      label: AI use
+      description: Did an AI tool find or describe this problem? Name the tool and model, and say whether you reproduced it yourself.
