@@ -49,7 +49,7 @@ Tune `gen` with `--param name=value`; `inkshoal gen <type> --help` lists that ty
 
 ## Words → options
 
-`ingest`, `gen`, `text` and `render` all accept these options. Options given to `render` change only that one export and leave the recipe as it was. To change an existing piece for good, run the `ingest`, `gen` or `text` command that made its recipe again with the new options, then export again.
+`ingest`, `gen`, `text` and `render` all accept these options. Options given to `render` change only that one export and leave the recipe as it was. To change an existing piece for good, run the `ingest`, `gen` or `text` command that made its recipe again with the new options, then export again. Two exceptions: export options (`--size`, `--fit`, `--transparent`, `--cell-px`, `--t`, `--text`, `--title`, `--lang`, `--name`) belong to `render`, so keep passing them there (`gen --size` instead sets the grid from a pixel size); and when that command used `--patch`, the patch is applied last and wins over options that set the same fields, so edit the patch file instead.
 
 | The user says | Options |
 | --- | --- |
