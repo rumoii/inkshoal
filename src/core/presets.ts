@@ -72,6 +72,9 @@ export function optionGroups(): Record<string, Record<string, OptionInfo>> {
       '--fill-file': { description: '从 UTF-8 文件读取填充文字，与 --fill-text 互斥。' },
       '--weight': { description: '选择标题字的字重。', values: { regular: '常规字重。', bold: '粗体，默认。' } },
       '--outline': { description: 'ingest 将遮罩内缘一格记为区域 2。' },
+      '--paper-ink': { description: 'ingest 设置纸色主题下哪里有墨。', values: {
+        keep: '和深色主题一样，越亮墨越多，图标主体完整，黑色部位成为纸色的洞；SVG 默认。',
+        invert: '照片式，越暗墨越多，黑眼睛有墨；PNG、JPEG 默认。' } },
       '--theme': { description: '设置配方主题和改色的目标色板。', values: themes },
       '--ink': { description: '用 #RRGGBB 设置目标色板的墨色。' },
       '--bg': { description: '用 #RRGGBB 设置目标色板的背景色。' },

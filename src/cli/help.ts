@@ -21,6 +21,9 @@ const commands: Record<string, string> = {
 
   --cols N          Columns sampled from the image (default 140)
   --outline         Add a region channel for outline and body colors
+  --paper-ink keep|invert
+                    Where paper theme puts ink: keep = brighter is denser, as on
+                    dark (SVG default); invert = darker is denser (photo default)
   --motion <file>   Merge a local motion patch (hair, tears and similar)
 
 SVG needs nothing else. PNG and JPEG need ffmpeg and ffprobe on PATH, or

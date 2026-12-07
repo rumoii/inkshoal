@@ -88,9 +88,10 @@ function forFile(recipe: Recipe, saveControls: boolean): Recipe {
 
 function saveNewRecipe(out: string, grid: Recipe['grid'], source: Recipe['source'], field: RecipeField | undefined,
   motion: unknown, values: RecipeOptions & { seed?: string; black?: string; white?: string; gamma?: string; patch?: string },
-  category: GenType | 'text' | undefined = source.gen?.type) {
+  category: GenType | 'text' | undefined = source.gen?.type,
+  // Paper normally inverts brightness, which suits photos. Drawn sources keep their ink.
+  keepInk = category === 'text' || category === 'rain' || category === 'helix' || category === 'loader') {
   const seed = integer(numberOption(values.seed, 7, '--seed'), '--seed');
-  const keepInk = category === 'text' || category === 'rain' || category === 'helix' || category === 'loader';
   const tone = { ...(source.gen ? defaultTones[source.gen.type] : DEFAULT_TONE) };
   for (const key of ['black', 'white', 'gamma'] as const) {
     tone[key] = numberOption(values[key], tone[key], '--' + key);
@@ -107,15 +108,18 @@ function saveNewRecipe(out: string, grid: Recipe['grid'], source: Recipe['source
 }
 
 async function ingest(args: string[]) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { ...creationOptions, motion: string, outline: flag } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { ...creationOptions, motion: string, outline: flag, 'paper-ink': string } });
   const { input, out } = paths(positionals, values.output);
   requireDistinctOutput(input, out, 'image');
   const cols = integer(numberOption(values.cols, 140, '--cols'), '--cols', 1);
   const baseMotion = motionPresets.still.value;
   const motion = values.motion === undefined ? baseMotion : mergePatch(baseMotion, readObject(values.motion, '--motion'));
-  const img = extname(input).toLowerCase() === '.svg' ? await svgToRGBA(readFileSync(input)) : decodeImage(input);
+  const svg = extname(input).toLowerCase() === '.svg';
+  // Drawn SVGs read like stencils, so paper keeps their ink; photos read like film, so paper inverts.
+  const keepInk = selectWord({ keep: 1, invert: 1 }, values['paper-ink'] ?? (svg ? 'keep' : 'invert'), '--paper-ink') === 'keep';
+  const img = svg ? await svgToRGBA(readFileSync(input)) : decodeImage(input);
   const field = buildField(img, { cols, outline: values.outline });
-  saveNewRecipe(out, { cols, rows: field.h / 2 }, { name: basename(input) }, field, motion, values);
+  saveNewRecipe(out, { cols, rows: field.h / 2 }, { name: basename(input) }, field, motion, values, undefined, keepInk);
 }
 
 async function title(args: string[]) {

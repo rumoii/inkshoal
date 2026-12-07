@@ -62,6 +62,7 @@ node <本 skill 目录>/bin/inkshoal.mjs <命令>
 | 交互弱一点 / 强一点 | `--interact-strength gentle` / `strong` |
 | 浅色、纸色 / 跟随系统 | `--theme paper` / `--theme auto` |
 | 换墨色、背景色、高光色 | `--theme dark\|paper --ink '#RRGGBB'`，`--bg`、`--hl` 同理 |
+| 纸色下黑眼睛、深色部位也要有墨（照片式；SVG 默认是和深色主题一样的“越亮墨越多”） | `ingest --paper-ink invert` |
 | 轮廓和身体两种颜色 | `ingest --outline`，再用 `--patch` 写 `{"palette":{"dark":{"regions":["#000000","<身体色>","<轮廓色>"]}}}` |
 | 点大一点 / 小一点 | `--dot-size large` / `small` |
 | 背景干净 | `--texture off` |

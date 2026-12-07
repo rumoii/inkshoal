@@ -17,7 +17,7 @@ const notice = `inkshoal v${JSON.parse(readFileSync(join(root, 'package.json'), 
 let script: string, dir: string;
 const files = ['cli.mjs', 'input.svg', 'recipe.json', 'frame.png', 'frame.svg', 'missing.json',
   'web-template.html', 'fixture-entry.ts', 'fixture-label.ts', 'page.json', 'page.html', 'missing.html', 'small.txt',
-  'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json',
+  'eye.svg', 'eye.png', 'eye.svg.json', 'eye.png.json', 'paper-ink.svg', 'patch-input.svg', 'motion.json', 'patch.json', 'patched.json',
   'rebuilt.json', 'transparent.json', 'transparent.png', 'adaptive.svg', 'layout.json', 'layout.png',
   'resvg.wasm', 'wave.json', 'expr.json', 'glyphs.txt', 'gen-patch.json',
   'catalog.json', 'catalog.svg', 'catalog.png', 'catalog.txt', 'fill.txt', 'self.svg', 'JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf'];
@@ -236,7 +236,8 @@ it('round trips Unicode fill from arguments and files through TXT and rejects gr
   expect([first.readUInt32BE(16), first.readUInt32BE(20)]).toEqual([75, 45]);
 });
 
-it.each(['svg', 'png'])('keeps paper ink in a black eye on a transparent %s', async format => {
+it.each([['svg', ['--paper-ink', 'invert'], true], ['png', [], true], ['svg', [], false]] as const)(
+  'paper ink in a black eye on a transparent %s with %j: %s', async (format, flags, inked) => {
   // The cropped black body reaches into the corner swatches, but its four tips are transparent.
   const face = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
     <rect width="512" height="512" rx="4" fill="black"/>
@@ -245,13 +246,15 @@ it.each(['svg', 'png'])('keeps paper ink in a black eye on a transparent %s', as
   </svg>`;
   const input = join(dir, 'eye.' + format), out = input + '.json';
   writeFileSync(input, format === 'svg' ? face : await svgToPNG(face));
-  const result = spawnSync(process.execPath, [script, 'ingest', input, '-o', out, '--cols', '16'],
+  const result = spawnSync(process.execPath, [script, 'ingest', input, '-o', out, '--cols', '16', ...flags],
     { cwd: root, encoding: 'utf8', windowsHide: true });
   expect(result.stderr).toBe('');
   expect(result.status).toBe(0);
   const recipe = parseRecipe(readFileSync(out, 'utf8'));
   const paper = sample(createScene(recipe, { theme: 'paper' }), stillTime(recipe));
-  expect(paper.V[8 * paper.cols + 8]).toBeGreaterThan(0);
+  // keep: the eye is a paper-colored hole, as it is a dark hole on the dark theme.
+  if (inked) expect(paper.V[8 * paper.cols + 8]).toBeGreaterThan(0);
+  else expect(paper.V[8 * paper.cols + 8]).toBe(0);
 });
 
 it('ingests transparent SVG and renders SVG and PNG entirely through the CLI without ffmpeg', () => {
@@ -269,6 +272,8 @@ it('ingests transparent SVG and renders SVG and PNG entirely through the CLI wit
     interaction: { mode: 'none', ripple: false, radius: 14, strength: 1, spring: 6 },
     motion: { sway: [], drip: [], breath: { amp: 0 }, assemble: { dur: 0, spread: 0 } } });
   expect(r.source).toEqual({ name: 'input.svg' });
+  // Icons drawn light on transparent would lose their body if paper inverted them.
+  expect(r.palette.paper.invert).toBe(false);
   if (!r.field) throw new Error('ingest must produce an image field');
   const lum = Buffer.from(r.field.lum, 'base64'), mask = Buffer.from(r.field.mask, 'base64');
   expect([lum[0], mask[0], lum[6 * 24 + 12], mask[6 * 24 + 12]]).toEqual([0, 0, 0, 255]);
@@ -285,6 +290,15 @@ it('ingests transparent SVG and renders SVG and PNG entirely through the CLI wit
   expect(text).toContain('<path');
   expect(cli('render', recipe, '-o', svg, '--theme', 'auto', '--motion-preset', 'assemble', '--t', '0').status).toBe(0);
   expect(readFileSync(svg, 'utf8')).not.toContain('<path');
+});
+
+it('rejects an unknown --paper-ink word before writing', () => {
+  const input = join(dir, 'paper-ink.svg'), out = join(dir, 'paper-ink.json');
+  writeFileSync(input, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><circle cx="2" cy="2" r="1"/></svg>');
+  const result = cli('ingest', input, '-o', out, '--paper-ink', 'negative');
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('--paper-ink');
+  expect(existsSync(out)).toBe(false);
 });
 
 it('rejects the removed ingest --invert flag', () => {
@@ -318,7 +332,7 @@ it('deep merges a patch after motion, replaces arrays, and validates before writ
   const saved = readFileSync(out, 'utf8');
   const recipe = parseRecipe(saved);
   expect(recipe.tone).toEqual({ black: 0.06, white: 0.9, gamma: 1.5 });
-  expect(recipe.palette.paper).toMatchObject({ ink: '#1d1a24', invert: true, edge: 0.8 });
+  expect(recipe.palette.paper).toMatchObject({ ink: '#1d1a24', invert: false, edge: 0.8 });
   expect(recipe.motion).toMatchObject({ breath: { amp: 0.5, period: 7 }, drip: [], sway: [{ amp: 4, r0: 0.17 }] });
   expect(recipe.motion.sway).toHaveLength(1);
 
@@ -616,7 +630,7 @@ it('lists the same four groups, words and Chinese descriptions in options and op
     '--style': ['dots', 'squares', 'ascii', 'ascii-outline', 'microdot', 'text'],
     '--interact': ['none', 'vortex', 'repel', 'scatter', 'lens'], '--interact-strength': ['gentle', 'normal', 'strong'],
     '--dot-size': ['small', 'normal', 'large'], '--theme': ['dark', 'paper', 'auto'], '--fit': ['contain', 'cover'],
-    '--texture': ['on', 'off'], '--controls': ['on', 'off'], '--ripple': [], '--no-ripple': [],
+    '--texture': ['on', 'off'], '--controls': ['on', 'off'], '--paper-ink': ['keep', 'invert'], '--ripple': [], '--no-ripple': [],
     '--ink': [], '--bg': [], '--hl': [], '--transparent': [], '--size': [], '--patch': [], '--name': [],
   };
   const entries = Object.assign({}, ...Object.values(groups));
