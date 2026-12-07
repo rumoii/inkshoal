@@ -17,6 +17,7 @@ const MAX_DT = 0.1;
 const INTERACT_MAX_DT = 0.05;
 const COMPONENT_MARGIN_RATIO = 0.02;
 const TARGET_CELL_PX = 7;
+const MAX_ANIMATED_GLYPH_COLS = 80;
 const RESIZE_INTERVAL_MS = 100;
 
 const BASE_STYLES =
@@ -75,7 +76,10 @@ function componentColumns(recipe: Recipe, width: number, attr: string | null): n
   const kind = recipe.skin.kind;
   // Characters become unreadable below ~7px, so only character styles follow the container.
   // Dots and squares still read at 2–3px, and photos need that density to keep a face.
-  const auto = kind === 'dots' || kind === 'squares' ? recipe.grid.cols : Math.max(1, Math.round(width / TARGET_CELL_PX));
+  let auto = kind === 'dots' || kind === 'squares' ? recipe.grid.cols : Math.max(1, Math.round(width / TARGET_CELL_PX));
+  // Drawing every glyph each frame costs ~121ms at 1920px (274 columns) and ~18ms at 80.
+  // Lift this cap once glyphs are pre-rendered; `cols` still overrides it.
+  if (auto > MAX_ANIMATED_GLYPH_COLS && !isMotionStatic(recipe) && kind !== 'dots' && kind !== 'squares') auto = MAX_ANIMATED_GLYPH_COLS;
   const cols = pinned > 0 && Number.isSafeInteger(pinned) ? pinned : auto;
   return recipe.field ? Math.min(cols, recipe.grid.cols) : cols;
 }

@@ -279,7 +279,7 @@ describe('inkshoal-art runtime bundle', () => {
   });
 });
 
-function mountGrid(source: 'gen' | 'image', width: number, cols?: string, kind: 'ascii' | 'dots' = 'ascii') {
+function mountGrid(source: 'gen' | 'image', width: number, cols?: string, kind: 'ascii' | 'dots' = 'ascii', speed = 0) {
   const env = createBrowserSandbox();
   runInNewContext(readFileSync(runtimePath, 'utf8'), env.sandbox);
   const Art = env.sandbox.InkshoalArt as {
@@ -290,7 +290,7 @@ function mountGrid(source: 'gen' | 'image', width: number, cols?: string, kind: 
   const { field, ...base } = pattern(64, 32);
   const channel = (byte: number) => Buffer.alloc(field.w * field.h, byte).toString('base64');
   expect(Art.register('grid', { ...base, skin: kind === 'ascii' ? { ...base.skin, kind, ramp: 'X' } : { ...base.skin, kind, thr: 0 },
-    motion: motionPresets.still.value, ...(source === 'gen' ? { source: { gen: { type: 'expr', lum: '.5', speed: 0 } } }
+    motion: motionPresets.still.value, ...(source === 'gen' ? { source: { gen: { type: 'expr', lum: '.5', speed } } }
       : { field: { ...field, lum: channel(128), mask: channel(255) } }) })).toBe(true);
   const host = new Art();
   host.rect.width = width;
@@ -364,6 +364,18 @@ describe('component column density', () => {
     expect(canvas.inkColumns.size).toBe(64);
     expect(env.errors).toEqual([]);
     host.disconnectedCallback();
+  });
+
+  it('caps automatic columns at 80 for animated character art, unless cols is set', () => {
+    const moving = mountGrid('gen', 1920, undefined, 'ascii', 1);
+    expect(moving.canvas.inkColumns.size).toBe(80);
+    moving.host.setAttribute('cols', '200');
+    expect(moving.canvas.inkColumns.size).toBe(200);
+    expect(moving.env.errors).toEqual([]);
+    moving.host.disconnectedCallback();
+    const still = mountGrid('gen', 1920);
+    expect(still.canvas.inkColumns.size).toBe(274);
+    still.host.disconnectedCallback();
   });
 
   it('keeps the recipe columns for dot styles, where small cells still read well', () => {
