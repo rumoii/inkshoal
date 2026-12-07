@@ -25,6 +25,6 @@ Human contributors: see [CONTRIBUTING.md](CONTRIBUTING.md). This file is the sho
 - Recipe format v1 is a public interface. New fields are optional; old recipes must still parse and render the same. See `docs/recipe-v1.md`.
 - `fixtures/nun.recipe.json` must rebuild byte for byte (`test/cli.test.ts`). A failure there means existing output changed.
 - The component runtime (`dist/inkshoal-art.runtime.js`) has a 52 KB budget and no runtime dependencies.
-- A user-facing change updates, in the same change: `src/cli/help.ts`, the option catalog in `src/core/presets.ts`, `skill/SKILL.md`, and the docs. CLI output, docs and `SKILL.md` are English; Chinese appears only as user phrases in SKILL.md tables, the Chinese README, and `--lang zh` page strings.
+- A user-facing change updates, in the same change: `src/cli/help.ts`, the option catalog in `src/core/presets.ts`, `skill/SKILL.md`, and the docs. CLI output, docs and `SKILL.md` are English; Chinese appears only as user phrases in SKILL.md tables, the Chinese README, `--lang zh` page strings, and the bilingual issue forms.
 - New behavior gets a test that fails before the change.
 - Commits use Conventional Commits with English titles.
