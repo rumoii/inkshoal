@@ -23,7 +23,7 @@ body:
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: The exact commands, or the sentence you gave your agent. Attach the recipe JSON if you have one.
+      description: The exact commands, or the sentence you gave your agent. Attach the recipe JSON if you have one, but note that a recipe made from an image stores enough of it to show the picture. Prefer reproducing with a public image or a `gen` recipe, and do not attach one made from a private photo.
       placeholder: |
         inkshoal gen wave -o wave.json
         inkshoal render wave.json -o wave.html
