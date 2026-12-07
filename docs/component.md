@@ -31,6 +31,8 @@ inkshoal-art { max-width: 480px; }
 .hero inkshoal-art { position: absolute; inset: 0; height: 100%; }
 ```
 
+When you set both width and height, the art is scaled to fit inside the box and centered, with a 2% margin, like `object-fit: contain`; it is not cropped or stretched. For a full-bleed background, create the recipe at the box's aspect ratio, for example `gen wave --size 1920x600` for a 1920 × 600 hero.
+
 | CSS variable | Default | Effect |
 | --- | --- | --- |
 | `--inkshoal-bg` | `transparent` | Background behind the art. The recipe's own background color is not painted, so the page shows through. |
