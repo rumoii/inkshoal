@@ -617,14 +617,14 @@ it.each([
   expect(existsSync(out)).toBe(false);
 });
 
-it('lists the same four groups, words and Chinese descriptions in options and options --json', () => {
+it('lists the same four groups, words and English descriptions in options and options --json', () => {
   const json = cli('options', '--json'), plain = cli('options');
   expect(json.stderr).toBe('');
   expect(plain.stderr).toBe('');
   expect(json.status).toBe(0);
   expect(plain.status).toBe(0);
   const groups = JSON.parse(json.stdout);
-  expect(Object.keys(groups)).toEqual(['动效', '交互', '外观', '导出']);
+  expect(Object.keys(groups)).toEqual(['Motion', 'Interaction', 'Appearance', 'Export']);
   const expected = {
     '--motion-preset': ['still', 'breathe', 'breathe-slow', 'breathe-subtle', 'assemble', 'flow'],
     '--style': ['dots', 'squares', 'ascii', 'ascii-outline', 'microdot', 'text'],
@@ -637,11 +637,11 @@ it('lists the same four groups, words and Chinese descriptions in options and op
   expect(entries['--output'].description).toContain('.js');
   for (const [flag, words] of Object.entries(expected)) {
     const entry = entries[flag];
-    expect(entry.description).toMatch(/\p{Script=Han}/u);
+    expect(entry.description).toMatch(/^[ -~]+\.$/);
     expect(plain.stdout).toContain(flag);
     expect(plain.stdout).toContain(entry.description);
     for (const word of words) {
-      expect(entry.values[word]).toMatch(/\p{Script=Han}/u);
+      expect(entry.values[word]).toMatch(/^[ -~]+\.$/);
       expect(plain.stdout).toContain(word);
       expect(plain.stdout).toContain(entry.values[word]);
     }

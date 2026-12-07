@@ -6,17 +6,18 @@ function choice<T>(value: T, description: string) {
 
 export const motionPresets = {
   still: choice({ sway: [], breath: { amp: 0 }, drip: [], assemble: { dur: 0, spread: 0 } },
-    '关闭呼吸、进场、摆动和滴落，并冻结程序化来源。'),
-  breathe: choice({ breath: { amp: 1, period: 10 } }, '以标准幅度呼吸，每轮 10 秒。'),
-  'breathe-slow': choice({ breath: { amp: 1, period: 16 } }, '以标准幅度缓慢呼吸，每轮 16 秒。'),
-  'breathe-subtle': choice({ breath: { amp: 0.5, period: 10 } }, '以一半幅度呼吸，每轮 10 秒。'),
-  assemble: choice({ assemble: { dur: 1.6, spread: 0.55 } }, '墨点分批进场并聚拢。'),
-  flow: choice({ speed: 1 }, '程序化来源按实时速度变化，可与呼吸、进场组合。'),
+    'No breathing, entrance, sway or drips; generated sources are frozen.'),
+  breathe: choice({ breath: { amp: 1, period: 10 } }, 'Breathes at full amplitude, 10 seconds per breath.'),
+  'breathe-slow': choice({ breath: { amp: 1, period: 16 } }, 'Breathes slowly at full amplitude, 16 seconds per breath.'),
+  'breathe-subtle': choice({ breath: { amp: 0.5, period: 10 } }, 'Breathes at half amplitude, 10 seconds per breath.'),
+  assemble: choice({ assemble: { dur: 1.6, spread: 0.55 } }, 'Dots arrive in waves and gather into the shape.'),
+  flow: choice({ speed: 1 }, 'Generated sources move in real time; combines with breathing and entrance.'),
 };
 
 export const styles = {
-  dots: '圆点半调。', squares: '固定大小的抖动方点。', ascii: 'ASCII 亮度阶梯。', 'ascii-outline': '边缘匹配线条字符，内部取亮度阶梯。',
-  microdot: '每字符八个盲文微点。', text: '沿有墨的格子依次填入文字。',
+  dots: 'Halftone dots.', squares: 'Dithered squares of a fixed size.', ascii: 'ASCII brightness ramp.',
+  'ascii-outline': 'Line characters matched to edges, brightness ramp inside.',
+  microdot: 'Eight braille dots per character.', text: 'Text filled in order through the inked cells.',
 };
 
 export const defaultStyles = {
@@ -32,22 +33,22 @@ export const defaultTones = {
 } satisfies Record<GenType, Tone>;
 
 export const interactionPresets = {
-  none: choice({ radius: 14, strength: 1, spring: 6 }, '指针经过时保持静止。'),
-  vortex: choice({ radius: 16, strength: 1, spring: 4 }, '墨点围绕指针旋转。'),
-  repel: choice({ radius: 14, strength: 1, spring: 6 }, '指针推开附近的墨点。'),
-  scatter: choice({ radius: 18, strength: 1, spring: 2.5 }, '墨点散开后缓慢归位。'),
-  lens: choice({ radius: 16, strength: 1, spring: 6 }, '指针附近呈现透镜效果。'),
+  none: choice({ radius: 14, strength: 1, spring: 6 }, 'Stays still under the pointer.'),
+  vortex: choice({ radius: 16, strength: 1, spring: 4 }, 'Dots swirl around the pointer.'),
+  repel: choice({ radius: 14, strength: 1, spring: 6 }, 'The pointer pushes nearby dots away.'),
+  scatter: choice({ radius: 18, strength: 1, spring: 2.5 }, 'Dots scatter, then drift slowly back.'),
+  lens: choice({ radius: 16, strength: 1, spring: 6 }, 'A magnifying lens follows the pointer.'),
 };
 
 export const strengths = {
-  gentle: choice(0.5, '减弱指针作用力。'), normal: choice(1, '使用标准作用力。'), strong: choice(1.6, '增强指针作用力。'),
+  gentle: choice(0.5, 'Weaker pointer force.'), normal: choice(1, 'Standard pointer force.'), strong: choice(1.6, 'Stronger pointer force.'),
 };
 export const dotSizes = {
-  small: choice(0.75, '绘制较小的墨点。'), normal: choice(1, '使用标准墨点半径。'), large: choice(1.3, '绘制较大的墨点。'),
+  small: choice(0.75, 'Smaller dots.'), normal: choice(1, 'Standard dot radius.'), large: choice(1.3, 'Larger dots.'),
 };
-const switches = { on: choice(true, '开启。'), off: choice(false, '关闭。') };
-const themes = { dark: '使用深色主题。', paper: '使用纸色主题。', auto: '跟随系统配色，PNG 和 TXT 使用深色。' };
-export const fits = { contain: '完整显示并居中留边。', cover: '铺满画布并居中裁切。' };
+const switches = { on: choice(true, 'On.'), off: choice(false, 'Off.') };
+const themes = { dark: 'Dark theme.', paper: 'Paper theme.', auto: 'Follows the system color scheme; PNG and TXT use dark.' };
+export const fits = { contain: 'Shows the whole image, centered with margins.', cover: 'Fills the canvas, centered and cropped.' };
 
 function descriptions(table: Record<string, { description: string }>): Record<string, string> {
   return Object.fromEntries(Object.entries(table).map(([word, entry]) => [word, entry.description]));
@@ -56,54 +57,54 @@ function descriptions(table: Record<string, { description: string }>): Record<st
 type OptionInfo = { description: string; values?: Record<string, string> };
 export function optionGroups(): Record<string, Record<string, OptionInfo>> {
   return {
-    动效: {
-      '--motion-preset': { description: '用逗号组合动效，still 单独使用，每次最多选一种呼吸。', values: descriptions(motionPresets) },
-      '--motion': { description: 'ingest 从 JSON 文件载入局部动作。' },
+    Motion: {
+      '--motion-preset': { description: 'Comma-separated motion words; still stands alone, and at most one breathing word.', values: descriptions(motionPresets) },
+      '--motion': { description: 'ingest: merge local motion from a JSON file.' },
     },
-    交互: {
-      '--interact': { description: '设置指针模式、半径、标准强度和回弹。', values: descriptions(interactionPresets) },
-      '--interact-strength': { description: '覆盖当前模式的作用强度。', values: descriptions(strengths) },
-      '--ripple': { description: '开启点击涟漪。' },
-      '--no-ripple': { description: '关闭点击涟漪。' },
+    Interaction: {
+      '--interact': { description: 'Pointer mode, with its radius, standard strength and spring.', values: descriptions(interactionPresets) },
+      '--interact-strength': { description: 'Overrides the strength of the current mode.', values: descriptions(strengths) },
+      '--ripple': { description: 'Ripples on click.' },
+      '--no-ripple': { description: 'No ripples on click.' },
     },
-    外观: {
-      '--style': { description: '选择配方或导出帧的绘制风格。', values: styles },
-      '--fill-text': { description: '指定 text 风格循环使用的填充文字。' },
-      '--fill-file': { description: '从 UTF-8 文件读取填充文字，与 --fill-text 互斥。' },
-      '--weight': { description: '选择标题字的字重。', values: { regular: '常规字重。', bold: '粗体，默认。' } },
-      '--outline': { description: 'ingest 将遮罩内缘一格记为区域 2。' },
-      '--paper-ink': { description: 'ingest 设置纸色主题下哪里有墨。', values: {
-        keep: '和深色主题一样，越亮墨越多，图标主体完整，黑色部位成为纸色的洞；SVG 默认。',
-        invert: '照片式，越暗墨越多，黑眼睛有墨；PNG、JPEG 默认。' } },
-      '--theme': { description: '设置配方主题和改色的目标色板。', values: themes },
-      '--ink': { description: '用 #RRGGBB 设置目标色板的墨色。' },
-      '--bg': { description: '用 #RRGGBB 设置目标色板的背景色。' },
-      '--hl': { description: '用 #RRGGBB 设置目标色板的高光色。' },
-      '--dot-size': { description: '设置墨点半径，保留各主题的相对倍率。', values: descriptions(dotSizes) },
-      '--texture': { description: '控制背景隐纹。', values: descriptions(switches) },
-      '--controls': { description: '控制 HTML 页面的控件。', values: descriptions(switches) },
-      '--black': { description: '创建配方时设置黑场，取 0 到 1 之间且小于白场的数。' },
-      '--white': { description: '创建配方时设置白场，取 0 到 1 之间且大于黑场的数。' },
-      '--gamma': { description: '创建配方时设置正数 gamma 以调节中间调。' },
-      '--seed': { description: '创建配方时设置随机种子，取安全整数。' },
-      '--param': { description: 'gen 的数值参数，按 name=value 重复传入。' },
-      '--lum': { description: 'gen expr 的亮度表达式，必填。' },
-      '--mask': { description: 'gen expr 的遮罩表达式，省略时亮度大于零处取一。' },
-      '--region': { description: 'gen expr 的区域编号表达式，省略时取一。' },
-      '--patch': { description: '从 JSON 对象文件覆盖最终配方，嵌套对象按键合并，数组整体替换。' },
+    Appearance: {
+      '--style': { description: 'Drawing style of the recipe or the exported frame.', values: styles },
+      '--fill-text': { description: 'Fill text that the text style repeats.' },
+      '--fill-file': { description: 'Reads fill text from a UTF-8 file; not with --fill-text.' },
+      '--weight': { description: 'Title weight.', values: { regular: 'Regular weight.', bold: 'Bold, the default.' } },
+      '--outline': { description: 'ingest: marks the cells along the inner edge of the mask as region 2.' },
+      '--paper-ink': { description: 'ingest: where the paper theme puts ink.', values: {
+        keep: 'Brighter is denser, as on dark; icons stay whole and black parts become holes. SVG default.',
+        invert: 'Photo-like: darker is denser, so black eyes carry ink. PNG and JPEG default.' } },
+      '--theme': { description: 'Recipe theme, and the palette that color options change.', values: themes },
+      '--ink': { description: 'Ink color of that palette, as #RRGGBB.' },
+      '--bg': { description: 'Background color of that palette, as #RRGGBB.' },
+      '--hl': { description: 'Highlight color of that palette, as #RRGGBB.' },
+      '--dot-size': { description: 'Dot radius, keeping the relative scale of each theme.', values: descriptions(dotSizes) },
+      '--texture': { description: 'Faint background texture.', values: descriptions(switches) },
+      '--controls': { description: 'Buttons on the HTML page.', values: descriptions(switches) },
+      '--black': { description: 'Black point when creating a recipe: 0 to 1, below the white point.' },
+      '--white': { description: 'White point when creating a recipe: 0 to 1, above the black point.' },
+      '--gamma': { description: 'Positive gamma for midtones when creating a recipe.' },
+      '--seed': { description: 'Random seed when creating a recipe, a safe integer.' },
+      '--param': { description: 'gen: a numeric parameter as name=value; repeatable.' },
+      '--lum': { description: 'gen expr: the brightness expression; required.' },
+      '--mask': { description: 'gen expr: the mask expression; when omitted, 1 wherever brightness is above 0.' },
+      '--region': { description: 'gen expr: the region number expression; 1 when omitted.' },
+      '--patch': { description: 'Overrides the final recipe from a JSON object file; objects merge by key, arrays are replaced.' },
     },
-    导出: {
-      '--output': { description: '用 -o 或 --output 指定输出文件，render 按扩展名导出 SVG、PNG、HTML、TXT，或 .js 网页组件。' },
-      '--transparent': { description: 'SVG、PNG 使用透明背景，同时去掉隐纹点。' },
-      '--size': { description: 'render 指定 SVG、PNG 画布像素宽高。gen 按每格 8 像素换算，与 --cols、--rows 互斥。' },
-      '--fit': { description: '选择图案在指定尺寸内的缩放方式，默认 contain。', values: fits },
-      '--cell-px': { description: '设置每格的像素数，与 --size 互斥。' },
-      '--cols': { description: '指定正整数列数。图片配方只能维持或减少列数。' },
-      '--rows': { description: '指定 gen 的正整数行数，缺省取列数的一半并四舍五入。' },
-      '--t': { description: '指定导出帧的时间，单位为秒。' },
-      '--title': { description: '指定 HTML 页标题。' },
-      '--name': { description: '指定 .js 组件的名字，用于 <inkshoal-art name>，缺省取文件名；只用小写字母、数字和连字符，以字母开头。' },
-      '--text': { description: '选择 TXT 字符。', values: { braille: '使用盲文点阵。', ascii: '使用 ASCII 明暗字符。' } },
+    Export: {
+      '--output': { description: 'Output file, as -o or --output; render exports SVG, PNG, HTML, TXT or a .js web component by extension.' },
+      '--transparent': { description: 'Transparent background for SVG and PNG, without the texture dots.' },
+      '--size': { description: 'render: SVG or PNG canvas size in pixels. gen: converted at 8 pixels per cell; not with --cols or --rows.' },
+      '--fit': { description: 'How the art fits the given size; contain by default.', values: fits },
+      '--cell-px': { description: 'Pixels per cell; not with --size.' },
+      '--cols': { description: 'Number of columns, a positive integer. Image recipes can keep or reduce their columns only.' },
+      '--rows': { description: 'gen: number of rows, a positive integer; half the columns, rounded, by default.' },
+      '--t': { description: 'Time of the exported frame, in seconds.' },
+      '--title': { description: 'Title of the HTML page.' },
+      '--name': { description: 'Name of the .js component for <inkshoal-art name>; the file name by default. Lowercase letters, digits and hyphens, starting with a letter.' },
+      '--text': { description: 'Characters for TXT.', values: { braille: 'Braille dots.', ascii: 'ASCII brightness characters.' } },
     },
   };
 }
