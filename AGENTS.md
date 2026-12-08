@@ -7,7 +7,6 @@ Human contributors: see [CONTRIBUTING.md](CONTRIBUTING.md). This file is the sho
 - Run `pnpm verify` (build, typecheck, test) before saying a change is done. Several tests execute the built CLI and component runtime, so never run `pnpm test` on a stale build.
 - While iterating: `pnpm build && pnpm exec vitest run test/<file>.test.ts`.
 - Tests that ingest PNG or JPEG need `ffmpeg` and `ffprobe` on `PATH`.
-- On Windows with `core.autocrlf=true`, a test run can rewrite `test/__snapshots__/svg.test.ts.snap` with LF line endings only. If `git diff --ignore-cr-at-eol` shows nothing, restore it with `git checkout`.
 
 ## Layout
 

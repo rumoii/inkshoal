@@ -1,1 +1,2 @@
 /fixtures/nun.recipe.json text eol=lf
+/test/__snapshots__/*.snap text eol=lf
