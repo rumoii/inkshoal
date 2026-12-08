@@ -1,5 +1,6 @@
 // Renders the README showcase images into docs/showcase/ from sources in this repository,
 // through the built CLI, so the pictures always match what the current code produces.
+// The spinning torus is rendered frame by frame with --t and joined into a GIF by ffmpeg.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,14 +19,30 @@ const tile = ['--size', '640x480'];
 try {
   run('render', join('fixtures', 'nun.recipe.json'), '-o', join(out, 'nun.png'), ...tile);
 
-  const lock = join(work, 'lock.json');
-  run('ingest', join('fixtures', 'lock.svg'), '--style', 'squares', '--cols', '40', '-o', lock);
-  run('render', lock, '-o', join(out, 'lock.png'), ...tile);
+  // A lit torus that turns once every 3 seconds; 64 x 40 cells fill the tile best.
+  const seconds = 3;
+  const fps = 20;
+  const torus = join(work, 'torus.json');
+  run('gen', 'torus', '--cols', '64', '--rows', '40', '--style', 'ascii', '--param', 'major=0.62',
+    '--motion-preset', 'flow', '--param', `spin=${(2 * Math.PI) / seconds}`, '-o', torus);
+  const frames = join(work, 'frames');
+  mkdirSync(frames);
+  for (let i = 0; i < seconds * fps; i++) {
+    run('render', torus, '--t', (i / fps).toFixed(4), ...tile, '-o', join(frames, `f${String(i).padStart(4, '0')}.png`));
+  }
+  // The art is grayscale, so 32 colors without dithering keep the GIF small and the glyphs crisp.
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(fps), '-i', join(frames, 'f%04d.png'),
+    '-filter_complex', 'split[a][b];[a]palettegen=max_colors=32:stats_mode=full[p];[b][p]paletteuse=dither=none',
+    '-loop', '0', join(out, 'torus.gif')]);
 
-  const wave = join(work, 'wave.json');
-  run('gen', 'wave', '--cols', '64', '--rows', '48', '-o', wave);
-  run('render', wave, '--t', '2', '-o', join(out, 'wave.png'), ...tile);
+  // A ringed planet from an expression: a banded lit sphere plus a tilted torus ring,
+  // with the ring hidden where it passes behind the planet.
+  const planet = join(work, 'planet.json');
+  run('gen', 'expr', '--cols', '80', '--rows', '60', '--style', 'microdot', '--lum',
+    'max(sphere(px,py,0.5,0.6)*(0.75+0.25*sin(14*py+2*sin(3*px))), torus(px,py,0.82,0.05,1.25,0.4)*(abs(py)>0.08||length(px,py)>0.5))',
+    '-o', planet);
+  run('render', planet, '-o', join(out, 'planet.png'), ...tile);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
-console.log(`${out}: nun.png, lock.png, wave.png`);
+console.log(`${out}: nun.png, torus.gif, planet.png`);

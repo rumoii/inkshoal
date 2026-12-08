@@ -11,9 +11,9 @@
 
 </div>
 
-| ![A nun's portrait in halftone dots](docs/showcase/nun.png) | ![A padlock made of square pixels](docs/showcase/lock.png) | ![Flowing ASCII ripples](docs/showcase/wave.png) |
+| ![A nun's portrait in halftone dots](docs/showcase/nun.png) | ![A lit torus turning in ASCII characters](docs/showcase/torus.gif) | ![A ringed planet in braille dots](docs/showcase/planet.png) |
 | --- | --- | --- |
-| From a photo: a breathing portrait that swirls under the mouse. Delivered as a single-file page. | "Add a dot-matrix lock to the security section." The agent draws an SVG and delivers a web component. | "Put a flowing character ripple behind the home page." A generated source, delivered as a web component. |
+| From a photo: a breathing portrait that swirls under the mouse. Delivered as a single-file page. | "A spinning ASCII donut." A lit 3D torus, shaded character by character as it turns. One command, delivered as a web component. | "A ringed planet in braille dots." No preset for this one: the agent writes it as a math expression from a lit sphere and a tilted torus. |
 
 Install inkshoal into a coding agent such as Claude Code or Codex, then ask for dot art in plain words. The agent picks a source and a style, checks the result by eye, and hands back something you can use right away: a zero-dependency web component inside a frontend project, a single-file page elsewhere, or PNG, SVG or terminal text when you ask for them. Ink dots gather into shapes like a shoal of fish, which is where the name comes from.
 
